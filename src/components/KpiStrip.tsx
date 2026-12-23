@@ -4,27 +4,20 @@ import type { RadarScores } from "../types";
 type KpiStripProps = {
   scores: RadarScores;
   heat: number;
+  onOpenHeat: () => void;
 };
 
-export function KpiStrip({ scores, heat }: KpiStripProps) {
+export function KpiStrip({ scores, heat, onOpenHeat }: KpiStripProps) {
   const items = [
     { key: "happiness", label: "Happiness", value: scores.happiness, suffix: "" },
     { key: "health", label: "Health", value: scores.health, suffix: "" },
     { key: "investment", label: "Investment", value: scores.investment, suffix: "" },
-    { key: "heat", label: "Heat", value: heat, suffix: "%" },
   ] as const;
 
   return (
     <div className="kpi-strip" aria-label="Live radar and heat readouts">
       {items.map((item) => (
-        <div
-          key={item.key}
-          className={
-            item.key === "heat"
-              ? "kpi-chip tone-heat"
-              : `kpi-chip tone-${scoreTone(item.value)}`
-          }
-        >
+        <div key={item.key} className={`kpi-chip tone-${scoreTone(item.value)}`}>
           <span className="kpi-label">{item.label}</span>
           <strong>
             {item.value}
@@ -32,6 +25,17 @@ export function KpiStrip({ scores, heat }: KpiStripProps) {
           </strong>
         </div>
       ))}
+      <button
+        type="button"
+        className="kpi-chip kpi-chip-heat tone-heat"
+        onClick={onOpenHeat}
+        aria-haspopup="dialog"
+        aria-label={`Decision heat ${heat} percent. Adjust heat.`}
+      >
+        <span className="kpi-label">Heat</span>
+        <strong>{heat}%</strong>
+        <span className="kpi-adjust">Adjust</span>
+      </button>
     </div>
   );
 }

@@ -13,6 +13,8 @@ export const DEFAULT_INFRA: InfraToggles = {
   renewableBaseload: true,
   edgeAutonomy: true,
   privacyEnclaves: true,
+  orbitalPowerRelays: true,
+  openTradeCorridors: true,
 };
 
 export const DEFAULT_SIM_STATE: SimState = {
@@ -35,6 +37,8 @@ export const DEFAULT_SIM_STATE: SimState = {
   twistBoost: "happiness",
   closedZones: [],
   regionPreset: "united-states",
+  regionName: "United States",
+  borderOpenness: "selective",
   customBorder: [],
   borderClosed: false,
   showDistricts: true,

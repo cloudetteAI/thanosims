@@ -26,6 +26,7 @@ export type WorldDrawState = {
   hoverDomain: DomainId | null;
   closedZones: GlobalZoneId[];
   regionPreset: RegionPresetId;
+  regionName: string;
   customBorder: BorderPoint[];
   borderClosed: boolean;
   showDistricts: boolean;

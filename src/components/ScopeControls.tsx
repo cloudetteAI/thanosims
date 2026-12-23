@@ -1,4 +1,6 @@
 import {
+  BORDER_OPENNESS,
+  COUNTRY_QUICK_PRESETS,
   GLOBAL_ZONES,
   HABITAT_CHASSIS,
   HABITAT_DECKS,
@@ -7,10 +9,12 @@ import {
 import { LIMITS } from "../sim/limits";
 import { sanitizeText } from "../sim/text";
 import type {
+  BorderOpenness,
   DeckId,
   DeckMode,
   GlobalZoneId,
   HabitatChassis,
+  RadarScores,
   RegionPresetId,
   SimState,
 } from "../types";
@@ -19,10 +23,18 @@ import type { BorderTool } from "./WorldCanvas";
 
 type ScopeControlsProps = {
   sim: SimState;
+  scores?: RadarScores;
   borderTool: BorderTool;
   draftCount: number;
+  idPrefix?: string;
   onSetZoneOpen: (zoneId: GlobalZoneId, open: boolean) => void;
+  onOpenAllZones: () => void;
+  onClosePolar: () => void;
+  onNorthernBloc: () => void;
+  onInfra: (key: "orbitalPowerRelays" | "openTradeCorridors", value: boolean) => void;
   onRegionPreset: (preset: RegionPresetId) => void;
+  onRegionName: (name: string) => void;
+  onBorderOpenness: (openness: BorderOpenness) => void;
   onBorderTool: (tool: BorderTool) => void;
   onCloseBorder: () => void;
   onClearBorder: () => void;
@@ -38,10 +50,18 @@ const DECK_MODES: DeckMode[] = ["active", "expanded", "sealed"];
 
 export function ScopeControls({
   sim,
+  scores,
   borderTool,
   draftCount,
+  idPrefix = "scope",
   onSetZoneOpen,
+  onOpenAllZones,
+  onClosePolar,
+  onNorthernBloc,
+  onInfra,
   onRegionPreset,
+  onRegionName,
+  onBorderOpenness,
   onBorderTool,
   onCloseBorder,
   onClearBorder,
@@ -58,26 +78,63 @@ export function ScopeControls({
       <div className="scope-panel">
         <p className="section-kicker">GLOBE // ZONE CONTAINMENT</p>
         <p className="help-text">
-          Open or seal each of the six world zones. Closed zones dim on the globe and pull
-          the three radars down.
+          Turn world regions on or off. Sealed regions dim on the globe and pull Happiness,
+          Health, and Investment down immediately.
         </p>
+        {scores ? (
+          <p className="zone-summary live-impact">
+            Live impact · Happiness {scores.happiness} · Health {scores.health} · Investment{" "}
+            {scores.investment}
+          </p>
+        ) : null}
         <p className="zone-summary">
           Zone status: {openCount} open · {sim.closedZones.length} sealed
         </p>
+        <div className="chip-row" role="group" aria-label="Region quick actions">
+          <button type="button" className="chip" onClick={onOpenAllZones}>
+            Open All
+          </button>
+          <button type="button" className="chip" onClick={onClosePolar}>
+            Close Polar
+          </button>
+          <button type="button" className="chip" onClick={onNorthernBloc}>
+            Northern Bloc
+          </button>
+        </div>
         <div className="toggle-stack">
           {GLOBAL_ZONES.map((zone) => {
             const open = !sim.closedZones.includes(zone.id);
             return (
               <ToggleSwitch
                 key={zone.id}
-                id={`zone-${zone.id}`}
+                id={`${idPrefix}-zone-${zone.id}`}
                 label={zone.label}
-                detail={open ? "Open corridor" : "Sealed containment"}
+                detail={
+                  open
+                    ? "ON · corridor live"
+                    : "OFF · sealed · radars drop while this region stays closed"
+                }
                 checked={open}
                 onChange={(nextOpen) => onSetZoneOpen(zone.id, nextOpen)}
               />
             );
           })}
+        </div>
+        <div className="toggle-stack">
+          <ToggleSwitch
+            id={`${idPrefix}-infra-orbital`}
+            label="Orbital power relays"
+            detail="Keep planetary baseload linked through orbital relays"
+            checked={sim.infra.orbitalPowerRelays}
+            onChange={(value) => onInfra("orbitalPowerRelays", value)}
+          />
+          <ToggleSwitch
+            id={`${idPrefix}-infra-trade`}
+            label="Open trade corridors"
+            detail="Allow goods and compute to move across open regions"
+            checked={sim.infra.openTradeCorridors}
+            onChange={(value) => onInfra("openTradeCorridors", value)}
+          />
         </div>
       </div>
     );
@@ -88,27 +145,76 @@ export function ScopeControls({
       <div className="scope-panel">
         <p className="section-kicker">CARTOGRAPHY // REGION SCOPE</p>
         <p className="help-text">
-          Pick a preset country or region, or draw a custom border on the live map.
+          Choose which country or region this world emulates, then set the border and label.
         </p>
+        {scores ? (
+          <p className="zone-summary live-impact">
+            Live impact · Happiness {scores.happiness} · Health {scores.health} · Investment{" "}
+            {scores.investment}
+          </p>
+        ) : null}
         <label className="field">
-          <span>Preset region</span>
+          <span>Country / region</span>
           <select
-            value={sim.regionPreset === "custom-drawn" ? "custom-drawn" : sim.regionPreset}
-            onChange={(event) => {
-              const next = event.target.value as RegionPresetId;
-              if (next !== "custom-drawn") onRegionPreset(next);
-            }}
+            value={sim.regionPreset}
+            onChange={(event) => onRegionPreset(event.target.value as RegionPresetId)}
           >
             {REGION_PRESETS.map((preset) => (
               <option key={preset.id} value={preset.id}>
                 {preset.label}
               </option>
             ))}
-            {sim.regionPreset === "custom-drawn" ? (
-              <option value="custom-drawn">Custom drawn border</option>
-            ) : null}
+            <option value="custom-drawn">Custom Drawn Border</option>
           </select>
         </label>
+        <div className="chip-row" role="group" aria-label="Quick country select">
+          {COUNTRY_QUICK_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className={sim.regionPreset === preset.id ? "chip selected" : "chip"}
+              aria-pressed={sim.regionPreset === preset.id}
+              onClick={() => onRegionPreset(preset.id)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        <label className="field">
+          <span>Region label</span>
+          <input
+            type="text"
+            value={sim.regionName}
+            maxLength={LIMITS.regionName}
+            placeholder="e.g., United States"
+            onChange={(event) =>
+              onRegionName(sanitizeText(event.target.value, LIMITS.regionName))
+            }
+          />
+          <span className="char-count">
+            {sim.regionName.length}/{LIMITS.regionName}
+          </span>
+        </label>
+        <div className="field">
+          <span>Border openness</span>
+          <div className="segmented" role="radiogroup" aria-label="Border openness">
+            {BORDER_OPENNESS.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={sim.borderOpenness === option.id}
+                className={sim.borderOpenness === option.id ? "chip selected" : "chip"}
+                onClick={() => onBorderOpenness(option.id)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <p className="help-text">
+            {BORDER_OPENNESS.find((option) => option.id === sim.borderOpenness)?.detail}
+          </p>
+        </div>
         <div className="chip-row">
           <button
             type="button"
@@ -140,14 +246,14 @@ export function ScopeControls({
         </p>
         <div className="toggle-stack">
           <ToggleSwitch
-            id="overlay-districts"
+            id={`${idPrefix}-overlay-districts`}
             label="District nodes"
             detail="Show civic district markers on the region map"
             checked={sim.showDistricts}
             onChange={onShowDistricts}
           />
           <ToggleSwitch
-            id="overlay-grid"
+            id={`${idPrefix}-overlay-grid`}
             label="Cartographic overlay"
             detail="Show the holographic survey grid"
             checked={sim.showMapOverlay}
@@ -165,8 +271,27 @@ export function ScopeControls({
         Choose a self-contained chassis, name the habitat, then set each deck to Active,
         Expanded, or Sealed.
       </p>
+      {scores ? (
+        <p className="zone-summary live-impact">
+          Live impact · Happiness {scores.happiness} · Health {scores.health} · Investment{" "}
+          {scores.investment}
+        </p>
+      ) : null}
+      <div className="chip-row" role="group" aria-label="Habitat type">
+        {HABITAT_CHASSIS.map((chassis) => (
+          <button
+            key={chassis.id}
+            type="button"
+            className={sim.habitatChassis === chassis.id ? "chip selected" : "chip"}
+            aria-pressed={sim.habitatChassis === chassis.id}
+            onClick={() => onChassis(chassis.id)}
+          >
+            {chassis.label}
+          </button>
+        ))}
+      </div>
       <label className="field">
-        <span>Habitat chassis</span>
+        <span>Habitat type</span>
         <select
           value={sim.habitatChassis}
           onChange={(event) => onChassis(event.target.value as HabitatChassis)}
