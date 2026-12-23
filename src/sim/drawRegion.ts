@@ -48,19 +48,21 @@ export function drawRegion(
   const compact = width < 420;
   drawBackdrop(ctx, width, height, frame, state.heat);
 
-  ctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
-  ctx.lineWidth = 1;
-  for (let i = 1; i < 8; i += 1) {
-    const x = 18 + ((width - 36) * i) / 8;
-    const y = 78 + ((height - 108) * i) / 8;
-    ctx.beginPath();
-    ctx.moveTo(x, 78);
-    ctx.lineTo(x, height - 30);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(18, y);
-    ctx.lineTo(width - 18, y);
-    ctx.stroke();
+  if (state.showMapOverlay) {
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 8; i += 1) {
+      const x = 18 + ((width - 36) * i) / 8;
+      const y = 78 + ((height - 108) * i) / 8;
+      ctx.beginPath();
+      ctx.moveTo(x, 78);
+      ctx.lineTo(x, height - 30);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(18, y);
+      ctx.lineTo(width - 18, y);
+      ctx.stroke();
+    }
   }
 
   const polygon = activeRegionPolygon(state.regionPreset, state.customBorder, state.borderClosed);
@@ -102,26 +104,28 @@ export function drawRegion(
       ny = centroid.y + node.oy * 0.45;
     }
     const point = toCanvas({ x: nx, y: ny }, width, height);
-    const selected = state.selectedDomain === node.id || state.hoverDomain === node.id;
-    ctx.fillStyle = selected ? "rgba(0, 229, 255, 0.28)" : "rgba(8, 28, 48, 0.8)";
-    ctx.strokeStyle = selected ? "#eef7ff" : node.glow;
-    ctx.lineWidth = selected ? 2 : 1.3;
-    ctx.beginPath();
-    ctx.rect(point.x - 16, point.y - 12, 32, 22);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "#eef7ff";
-    ctx.font = compact ? "700 8px ui-monospace, monospace" : "700 9px ui-monospace, monospace";
-    ctx.textAlign = "center";
-    ctx.fillText(node.label, point.x, point.y + 3);
-    hits.push({
-      kind: "domain",
-      domainId: node.id,
-      x: point.x - 18,
-      y: point.y - 16,
-      w: 36,
-      h: 30,
-    });
+    if (state.showDistricts) {
+      const selected = state.selectedDomain === node.id || state.hoverDomain === node.id;
+      ctx.fillStyle = selected ? "rgba(0, 229, 255, 0.28)" : "rgba(8, 28, 48, 0.8)";
+      ctx.strokeStyle = selected ? "#eef7ff" : node.glow;
+      ctx.lineWidth = selected ? 2 : 1.3;
+      ctx.beginPath();
+      ctx.rect(point.x - 16, point.y - 12, 32, 22);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#eef7ff";
+      ctx.font = compact ? "700 8px ui-monospace, monospace" : "700 9px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(node.label, point.x, point.y + 3);
+      hits.push({
+        kind: "domain",
+        domainId: node.id,
+        x: point.x - 18,
+        y: point.y - 16,
+        w: 36,
+        h: 30,
+      });
+    }
 
     const count = Math.round(2 + vitality * 2);
     for (let i = 0; i < count; i += 1) {

@@ -28,6 +28,8 @@ export type WorldDrawState = {
   regionPreset: RegionPresetId;
   customBorder: BorderPoint[];
   borderClosed: boolean;
+  showDistricts: boolean;
+  showMapOverlay: boolean;
   draftBorder: BorderPoint[];
   habitatChassis: HabitatChassis;
   deckModes: DeckModes;

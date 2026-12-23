@@ -8,63 +8,74 @@ import { LIMITS } from "../sim/limits";
 import { sanitizeText } from "../sim/text";
 import type {
   DeckId,
+  DeckMode,
   GlobalZoneId,
   HabitatChassis,
   RegionPresetId,
   SimState,
 } from "../types";
+import { ToggleSwitch } from "./ToggleSwitch";
 import type { BorderTool } from "./WorldCanvas";
 
 type ScopeControlsProps = {
   sim: SimState;
   borderTool: BorderTool;
   draftCount: number;
-  onToggleZone: (zoneId: GlobalZoneId) => void;
+  onSetZoneOpen: (zoneId: GlobalZoneId, open: boolean) => void;
   onRegionPreset: (preset: RegionPresetId) => void;
   onBorderTool: (tool: BorderTool) => void;
   onCloseBorder: () => void;
   onClearBorder: () => void;
+  onShowDistricts: (show: boolean) => void;
+  onShowMapOverlay: (show: boolean) => void;
   onChassis: (chassis: HabitatChassis) => void;
-  onCycleDeck: (deckId: DeckId) => void;
+  onSetDeckMode: (deckId: DeckId, mode: DeckMode) => void;
   onHabitatLabel: (label: string) => void;
   onPopulation: (population: number) => void;
 };
+
+const DECK_MODES: DeckMode[] = ["active", "expanded", "sealed"];
 
 export function ScopeControls({
   sim,
   borderTool,
   draftCount,
-  onToggleZone,
+  onSetZoneOpen,
   onRegionPreset,
   onBorderTool,
   onCloseBorder,
   onClearBorder,
+  onShowDistricts,
+  onShowMapOverlay,
   onChassis,
-  onCycleDeck,
+  onSetDeckMode,
   onHabitatLabel,
   onPopulation,
 }: ScopeControlsProps) {
   if (sim.worldType === "global") {
+    const openCount = GLOBAL_ZONES.length - sim.closedZones.length;
     return (
       <div className="scope-panel">
         <p className="section-kicker">GLOBE // ZONE CONTAINMENT</p>
         <p className="help-text">
-          Tap a zone on the globe or a chip to seal it. Closed zones dim under an amber
-          containment perimeter and pull the three radars down.
+          Open or seal each of the six world zones. Closed zones dim on the globe and pull
+          the three radars down.
         </p>
-        <div className="chip-row">
+        <p className="zone-summary">
+          Zone status: {openCount} open · {sim.closedZones.length} sealed
+        </p>
+        <div className="toggle-stack">
           {GLOBAL_ZONES.map((zone) => {
-            const closed = sim.closedZones.includes(zone.id);
+            const open = !sim.closedZones.includes(zone.id);
             return (
-              <button
+              <ToggleSwitch
                 key={zone.id}
-                type="button"
-                className={closed ? "chip sealed" : "chip selected"}
-                aria-pressed={closed}
-                onClick={() => onToggleZone(zone.id)}
-              >
-                {closed ? `${zone.short} // SEALED` : `${zone.short} // OPEN`}
-              </button>
+                id={`zone-${zone.id}`}
+                label={zone.label}
+                detail={open ? "Open corridor" : "Sealed containment"}
+                checked={open}
+                onChange={(nextOpen) => onSetZoneOpen(zone.id, nextOpen)}
+              />
             );
           })}
         </div>
@@ -77,21 +88,27 @@ export function ScopeControls({
       <div className="scope-panel">
         <p className="section-kicker">CARTOGRAPHY // REGION SCOPE</p>
         <p className="help-text">
-          Preselect a country or region, or draw a new border on the map with mouse or touch.
+          Pick a preset country or region, or draw a custom border on the live map.
         </p>
-        <div className="chip-row">
-          {REGION_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              className={sim.regionPreset === preset.id ? "chip selected" : "chip"}
-              aria-pressed={sim.regionPreset === preset.id}
-              onClick={() => onRegionPreset(preset.id)}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
+        <label className="field">
+          <span>Preset region</span>
+          <select
+            value={sim.regionPreset === "custom-drawn" ? "custom-drawn" : sim.regionPreset}
+            onChange={(event) => {
+              const next = event.target.value as RegionPresetId;
+              if (next !== "custom-drawn") onRegionPreset(next);
+            }}
+          >
+            {REGION_PRESETS.map((preset) => (
+              <option key={preset.id} value={preset.id}>
+                {preset.label}
+              </option>
+            ))}
+            {sim.regionPreset === "custom-drawn" ? (
+              <option value="custom-drawn">Custom drawn border</option>
+            ) : null}
+          </select>
+        </label>
         <div className="chip-row">
           <button
             type="button"
@@ -113,7 +130,7 @@ export function ScopeControls({
             Close Shape
           </button>
           <button type="button" className="chip" onClick={onClearBorder}>
-            Clear / Reset
+            Reset
           </button>
         </div>
         <p className="help-text">
@@ -121,6 +138,22 @@ export function ScopeControls({
             ? "Custom border is closed and populated with district nodes."
             : `Draft vertices: ${draftCount}. Close Shape needs at least three points.`}
         </p>
+        <div className="toggle-stack">
+          <ToggleSwitch
+            id="overlay-districts"
+            label="District nodes"
+            detail="Show civic district markers on the region map"
+            checked={sim.showDistricts}
+            onChange={onShowDistricts}
+          />
+          <ToggleSwitch
+            id="overlay-grid"
+            label="Cartographic overlay"
+            detail="Show the holographic survey grid"
+            checked={sim.showMapOverlay}
+            onChange={onShowMapOverlay}
+          />
+        </div>
       </div>
     );
   }
@@ -129,44 +162,29 @@ export function ScopeControls({
     <div className="scope-panel">
       <p className="section-kicker">HABITAT // CHASSIS AND DECKS</p>
       <p className="help-text">
-        Choose the custom chassis, then tap a deck on the cutaway or a chip to cycle Active,
-        Expanded, and Sealed.
+        Choose a self-contained chassis, name the habitat, then set each deck to Active,
+        Expanded, or Sealed.
       </p>
-      <div className="chip-row">
-        {HABITAT_CHASSIS.map((chassis) => (
-          <button
-            key={chassis.id}
-            type="button"
-            className={sim.habitatChassis === chassis.id ? "chip selected" : "chip"}
-            aria-pressed={sim.habitatChassis === chassis.id}
-            onClick={() => onChassis(chassis.id)}
-          >
-            {chassis.label}
-          </button>
-        ))}
-      </div>
-      <div className="chip-row">
-        {HABITAT_DECKS.map((deck) => {
-          const mode = sim.deckModes[deck.id];
-          return (
-            <button
-              key={deck.id}
-              type="button"
-              className={mode === "sealed" ? "chip sealed" : "chip selected"}
-              onClick={() => onCycleDeck(deck.id)}
-            >
-              {deck.short} // {mode.toUpperCase()}
-            </button>
-          );
-        })}
-      </div>
       <label className="field">
-        <span>Habitat label</span>
+        <span>Habitat chassis</span>
+        <select
+          value={sim.habitatChassis}
+          onChange={(event) => onChassis(event.target.value as HabitatChassis)}
+        >
+          {HABITAT_CHASSIS.map((chassis) => (
+            <option key={chassis.id} value={chassis.id}>
+              {chassis.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Habitat name</span>
         <input
           type="text"
           value={sim.customWorldDesc}
           maxLength={LIMITS.customWorldDesc}
-          placeholder="e.g., Spaceship Meridian — civic decks online"
+          placeholder="e.g., USV Meridian Spaceship"
           onChange={(event) =>
             onHabitatLabel(sanitizeText(event.target.value, LIMITS.customWorldDesc))
           }
@@ -187,6 +205,27 @@ export function ScopeControls({
           onChange={(event) => onPopulation(Number(event.target.value))}
         />
       </label>
+      <div className="deck-stack">
+        {HABITAT_DECKS.map((deck) => (
+          <div key={deck.id} className="deck-row">
+            <span className="deck-name">{deck.label}</span>
+            <div className="segmented" role="radiogroup" aria-label={`${deck.label} deck state`}>
+              {DECK_MODES.map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={sim.deckModes[deck.id] === mode}
+                  className={sim.deckModes[deck.id] === mode ? "chip selected" : "chip"}
+                  onClick={() => onSetDeckMode(deck.id, mode)}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

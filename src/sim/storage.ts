@@ -19,6 +19,7 @@ import type {
   DomainSelections,
   GlobalZoneId,
   HabitatChassis,
+  InfraToggles,
   NetworkId,
   RadarKey,
   RadarScores,
@@ -27,7 +28,12 @@ import type {
   SimState,
   WorldTypeId,
 } from "../types";
-import { cloneSimState, DEFAULT_DECK_MODES, DEFAULT_SIM_STATE } from "./defaults";
+import {
+  cloneSimState,
+  DEFAULT_DECK_MODES,
+  DEFAULT_INFRA,
+  DEFAULT_SIM_STATE,
+} from "./defaults";
 import { LIMITS, STORAGE_KEYS } from "./limits";
 import { sanitizeText } from "./text";
 
@@ -127,6 +133,24 @@ function parsePopulation(value: unknown): number {
   return Math.max(LIMITS.minPopulation, Math.min(LIMITS.maxPopulation, stepped));
 }
 
+function parsePercent(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(value)));
+}
+
+function parseBoolean(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function parseInfra(value: unknown): InfraToggles {
+  if (!isRecord(value)) return { ...DEFAULT_INFRA };
+  return {
+    renewableBaseload: parseBoolean(value.renewableBaseload, DEFAULT_INFRA.renewableBaseload),
+    edgeAutonomy: parseBoolean(value.edgeAutonomy, DEFAULT_INFRA.edgeAutonomy),
+    privacyEnclaves: parseBoolean(value.privacyEnclaves, DEFAULT_INFRA.privacyEnclaves),
+  };
+}
+
 function parseDomainSelections(value: unknown): DomainSelections | null {
   if (!isRecord(value)) return null;
   const next = { ...DEFAULT_SIM_STATE.domainSelections };
@@ -155,7 +179,7 @@ export function parseSimState(value: unknown): SimState | null {
   const domainSelections = parseDomainSelections(value.domainSelections);
   if (!domainSelections) return null;
 
-  const heat = Math.max(10, Math.min(100, Math.round(value.heat / 5) * 5));
+  const heat = parsePercent(value.heat, DEFAULT_SIM_STATE.heat, LIMITS.minHeat, LIMITS.maxHeat);
   const customBorder = parseBorder(value.customBorder);
   const borderClosed = value.borderClosed === true && customBorder.length >= 3;
   return {
@@ -163,6 +187,12 @@ export function parseSimState(value: unknown): SimState | null {
     customWorldDesc: sanitizeText(value.customWorldDesc, LIMITS.customWorldDesc),
     heat,
     computeId: value.computeId,
+    computeAllocation: parsePercent(
+      value.computeAllocation,
+      DEFAULT_SIM_STATE.computeAllocation,
+      LIMITS.minComputeAllocation,
+      LIMITS.maxComputeAllocation,
+    ),
     networkId: value.networkId,
     domainSelections,
     customTwist: sanitizeText(value.customTwist, LIMITS.customTwist),
@@ -173,11 +203,14 @@ export function parseSimState(value: unknown): SimState | null {
       : DEFAULT_SIM_STATE.regionPreset,
     customBorder,
     borderClosed,
+    showDistricts: parseBoolean(value.showDistricts, DEFAULT_SIM_STATE.showDistricts),
+    showMapOverlay: parseBoolean(value.showMapOverlay, DEFAULT_SIM_STATE.showMapOverlay),
     habitatChassis: isHabitatChassis(value.habitatChassis)
       ? value.habitatChassis
       : DEFAULT_SIM_STATE.habitatChassis,
     deckModes: parseDeckModes(value.deckModes),
     habitatPopulation: parsePopulation(value.habitatPopulation),
+    infra: parseInfra(value.infra),
   };
 }
 
@@ -200,7 +233,7 @@ function parseRendition(value: unknown): RenditionSnapshot | null {
     name: sanitizeText(value.name, LIMITS.renditionName) || "Untitled rendition",
     createdAt: value.createdAt,
     state,
-    worldLabel: sanitizeText(value.worldLabel, 34),
+    worldLabel: sanitizeText(value.worldLabel, 64),
     cultureChoice: sanitizeText(value.cultureChoice, 80),
     scores,
   };

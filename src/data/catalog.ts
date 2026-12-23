@@ -13,20 +13,20 @@ import type {
 export const WORLD_TYPES: [OptionItem, OptionItem, OptionItem] = [
   {
     id: "global",
-    label: "Global",
-    summary: "One planetary resource pool with shared standards and cross-region load balancing.",
+    label: "Global (The World)",
+    summary: "Planetary emulation with sealable world zones and a shared resource pool.",
     impact: { happiness: 6, health: 4, investment: 8 },
   },
   {
     id: "isolated",
-    label: "Isolated Country",
-    summary: "Self-contained national borders, domestic supply chains, and tighter policy control.",
+    label: "Isolated Country / Region",
+    summary: "Preselected or custom-drawn regional borders with domestic supply chains.",
     impact: { happiness: 4, health: 6, investment: 5 },
   },
   {
     id: "custom",
-    label: "Custom (Spaceship / Silo)",
-    summary: "Closed-loop habitat where every watt, chip, and cubic meter is intentionally budgeted.",
+    label: "Custom / Isolated Use Case",
+    summary: "Self-contained habitat: spaceship, silo, or orbital station.",
     impact: { happiness: 2, health: 5, investment: 9 },
   },
 ];
@@ -77,7 +77,7 @@ export const DOMAINS: DomainConfig[] = [
   {
     id: "power",
     name: "Power & Energy",
-    prompt: "How are you powering the lights?",
+    prompt: "How is civic power generated and reused?",
     options: [
       {
         id: "solar-micro",
@@ -101,7 +101,7 @@ export const DOMAINS: DomainConfig[] = [
   },
   {
     id: "health",
-    name: "Healthcare",
+    name: "Health",
     prompt: "How does each individual go to the doctor?",
     options: [
       {
@@ -126,7 +126,7 @@ export const DOMAINS: DomainConfig[] = [
   },
   {
     id: "economy",
-    name: "Economy & Work",
+    name: "Economic",
     prompt: "How do people earn, trade, and fund public goods?",
     options: [
       {
@@ -151,7 +151,7 @@ export const DOMAINS: DomainConfig[] = [
   },
   {
     id: "government",
-    name: "Government & Trust",
+    name: "Government",
     prompt: "How are rules set and decisions made?",
     options: [
       {
@@ -176,7 +176,7 @@ export const DOMAINS: DomainConfig[] = [
   },
   {
     id: "feeding",
-    name: "Food & Feeding",
+    name: "Feeding",
     prompt: "How does everyone get fed?",
     options: [
       {
@@ -201,8 +201,8 @@ export const DOMAINS: DomainConfig[] = [
   },
   {
     id: "culture",
-    name: "Shopping, Youth & Culture",
-    prompt: "How do youth engage and how do people connect and shop?",
+    name: "Shopping & Culture",
+    prompt: "How do youth engage, and how do people connect and shop?",
     options: [
       {
         id: "wall-facetime",
@@ -257,6 +257,15 @@ export const HABITAT_DECKS: Array<{ id: DeckId; label: string; short: string }> 
   { id: "culture", label: "Youth / Culture Commons", short: "CULTURE" },
   { id: "compute", label: "Compute Core", short: "COMPUTE" },
   { id: "power", label: "Power / Drive", short: "POWER" },
+];
+
+export const DOMAIN_TAB_ORDER: DomainConfig["id"][] = [
+  "economy",
+  "health",
+  "government",
+  "feeding",
+  "culture",
+  "power",
 ];
 
 export const WORLD_TYPE_IDS: WorldTypeId[] = ["global", "isolated", "custom"];

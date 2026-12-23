@@ -22,13 +22,13 @@ export function RewriteLab({
   onBoostChange,
 }: RewriteLabProps) {
   return (
-    <section className="panel" id="rewrite-lab">
+    <section className="rewrite-lab" id="rewrite-lab">
       <div className="section-head">
-        <p className="eyebrow">3. Custom Scenario Rewrite Lab</p>
+        <p className="eyebrow">Youth engagement rewrite</p>
         <h2>Rewrite a scenario</h2>
         <p className="section-copy">
-          Test your own clean-slate twist, such as swapping smartphones for wall-mounted
-          FaceTime or simulated VR. A non-empty rule adds +5 to the radar you tag.
+          Test a clean-slate twist, such as swapping smartphones for wall-mounted FaceTime or
+          simulated VR. A non-empty rule adds +5 to the radar you tag.
         </p>
       </div>
       <label className="field">
