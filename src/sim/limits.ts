@@ -1,0 +1,15 @@
+export const LIMITS = {
+  customWorldDesc: 80,
+  customTwist: 280,
+  renditionName: 40,
+  maxRenditions: 12,
+  maxBorderPoints: 64,
+  minPopulation: 5000,
+  maxPopulation: 120000,
+} as const;
+
+export const STORAGE_KEYS = {
+  session: "clean-slate-session-v1",
+  renditions: "clean-slate-renditions-v1",
+  baselineId: "clean-slate-baseline-v1",
+} as const;

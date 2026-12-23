@@ -1,1 +1,41 @@
-# thanosims
+# Clean Slate World Simulator (Beta)
+
+A standalone, mobile-first world simulator. Remix today's resources across world type, compute, networking, decision heat, and six civic domains, then watch Happiness, Health, and Investment radars respond.
+
+## What you can do
+
+- Watch the holographic viewport change with world type: a rotatable globe with sealable zones, a cartographic region map with preset or drawn borders, or a spaceship / silo / orbital cutaway with editable decks.
+- See refined 2030 human silhouettes moving through open regions and habitat decks.
+- Compare live radar scores against a pinned baseline rendition.
+- Save named renditions in this browser and compare them side by side.
+- Write a custom scenario twist and tag which radar it boosts.
+
+## Privacy
+
+This prototype uses synthetic local data only. There are no external APIs, analytics, or accounts. Saved renditions and the current mix live in `localStorage` in this browser. Use **Reset and clear local data** to wipe them.
+
+## Develop
+
+```bash
+npm install
+npm run dev
+```
+
+`npm run dev` uses Vite's module graph. The production Content Security Policy in `index.html` is strict (`script-src 'self'; style-src 'self'`). Verify the shipped app with:
+
+```bash
+npm run build
+npm run preview
+```
+
+## Build
+
+```bash
+npm run build
+```
+
+The production files are written to `dist/`. Vite uses `base: "./"` so the same build loads correctly from a GitHub Pages project path such as `https://cloudetteai.github.io/thanosims/`.
+
+## GitHub Pages
+
+Pushes to `main` run `.github/workflows/deploy.yml`. The workflow installs dependencies, builds the static site, and deploys `dist/` with GitHub Pages. In the repository settings, set Pages source to **GitHub Actions**.
