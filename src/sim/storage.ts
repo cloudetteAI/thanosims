@@ -11,6 +11,7 @@ import {
   REGION_PRESETS,
   WORLD_TYPE_IDS,
 } from "../data/catalog";
+import { DEFAULT_RESPONSE_IDS, SCENARIO_IDS, SCENARIOS } from "../data/scenarios";
 import type {
   BorderPoint,
   ComputeId,
@@ -21,12 +22,20 @@ import type {
   BorderOpenness,
   GlobalZoneId,
   HabitatChassis,
+  FutureResource,
   InfraToggles,
   NetworkId,
   RadarKey,
   RadarScores,
   RegionPresetId,
   RenditionSnapshot,
+  ResourceCategory,
+  ResourceCost,
+  ResourcePool,
+  ResourcePools,
+  ResponseOverride,
+  ScenarioProgress,
+  ScenarioResponse,
   SimState,
   WorldTypeId,
 } from "../types";
@@ -35,8 +44,10 @@ import {
   DEFAULT_DECK_MODES,
   DEFAULT_INFRA,
   DEFAULT_SIM_STATE,
+  defaultScenarioProgress,
 } from "./defaults";
 import { LIMITS, STORAGE_KEYS } from "./limits";
+import { defaultResourcePool, defaultResourcePools } from "./resources";
 import { sanitizeText } from "./text";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -186,6 +197,218 @@ function parseDomainSelections(value: unknown): DomainSelections | null {
   return next;
 }
 
+function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(value * 10) / 10));
+}
+
+function parseCost(value: unknown, fallback: ResourceCost): ResourceCost {
+  if (!isRecord(value)) return { ...fallback };
+  return {
+    compute: clampNumber(value.compute, fallback.compute, LIMITS.minResourceCost, LIMITS.maxResourceCost),
+    power: clampNumber(value.power, fallback.power, LIMITS.minResourceCost, LIMITS.maxResourceCost),
+    capital: clampNumber(value.capital, fallback.capital, LIMITS.minResourceCost, LIMITS.maxResourceCost),
+    talent: clampNumber(value.talent, fallback.talent, LIMITS.minResourceCost, LIMITS.maxResourceCost),
+  };
+}
+
+function parseImpact(value: unknown, fallback: RadarScores): RadarScores {
+  if (!isRecord(value)) return { ...fallback };
+  return {
+    happiness: clampNumber(value.happiness, fallback.happiness, LIMITS.minImpact, LIMITS.maxImpact),
+    health: clampNumber(value.health, fallback.health, LIMITS.minImpact, LIMITS.maxImpact),
+    investment: clampNumber(
+      value.investment,
+      fallback.investment,
+      LIMITS.minImpact,
+      LIMITS.maxImpact,
+    ),
+  };
+}
+
+function isResourceCategory(value: unknown): value is ResourceCategory {
+  return (
+    value === "compute" ||
+    value === "power" ||
+    value === "capital" ||
+    value === "talent" ||
+    value === "general"
+  );
+}
+
+function parseFutureResources(value: unknown): FutureResource[] {
+  if (!Array.isArray(value)) return [];
+  const next: FutureResource[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    if (typeof item.id !== "string" || item.id.length === 0 || item.id.length > 64) continue;
+    if (typeof item.name !== "string") continue;
+    const name = sanitizeText(item.name, LIMITS.resourceName).trim();
+    if (!name) continue;
+    next.push({
+      id: item.id,
+      name,
+      capacity: clampNumber(
+        item.capacity,
+        1,
+        LIMITS.minResourceCapacity,
+        LIMITS.maxResourceCapacity,
+      ),
+      unit:
+        typeof item.unit === "string"
+          ? sanitizeText(item.unit, LIMITS.resourceUnit)
+          : "",
+      category: isResourceCategory(item.category) ? item.category : "general",
+    });
+    if (next.length >= LIMITS.maxFutureResources) break;
+  }
+  return next;
+}
+
+function parseResourcePool(value: unknown, worldType: WorldTypeId): ResourcePool {
+  const fallback = defaultResourcePool(worldType);
+  if (!isRecord(value)) return fallback;
+  return {
+    compute: clampNumber(
+      value.compute,
+      fallback.compute,
+      LIMITS.minResourceCapacity,
+      LIMITS.maxResourceCapacity,
+    ),
+    power: clampNumber(
+      value.power,
+      fallback.power,
+      LIMITS.minResourceCapacity,
+      LIMITS.maxResourceCapacity,
+    ),
+    capital: clampNumber(
+      value.capital,
+      fallback.capital,
+      LIMITS.minResourceCapacity,
+      LIMITS.maxResourceCapacity,
+    ),
+    talent: clampNumber(
+      value.talent,
+      fallback.talent,
+      LIMITS.minResourceCapacity,
+      LIMITS.maxResourceCapacity,
+    ),
+    future: parseFutureResources(value.future),
+  };
+}
+
+function parseResourcePools(value: unknown): ResourcePools {
+  const fallback = defaultResourcePools();
+  if (!isRecord(value)) return fallback;
+  return {
+    global: parseResourcePool(value.global, "global"),
+    isolated: parseResourcePool(value.isolated, "isolated"),
+    custom: parseResourcePool(value.custom, "custom"),
+  };
+}
+
+function parseCustomResponses(value: unknown): Record<string, ScenarioResponse[]> {
+  const next: Record<string, ScenarioResponse[]> = {};
+  if (!isRecord(value)) return next;
+  for (const scenario of SCENARIOS) {
+    const list = value[scenario.id];
+    if (!Array.isArray(list)) continue;
+    const parsed: ScenarioResponse[] = [];
+    for (const item of list) {
+      if (!isRecord(item)) continue;
+      if (typeof item.id !== "string" || item.id.length === 0 || item.id.length > 80) continue;
+      if (DEFAULT_RESPONSE_IDS.includes(item.id)) continue;
+      if (typeof item.label !== "string" || typeof item.summary !== "string") continue;
+      const label = sanitizeText(item.label, LIMITS.responseLabel).trim();
+      if (!label) continue;
+      parsed.push({
+        id: item.id,
+        label,
+        summary: sanitizeText(item.summary, LIMITS.responseSummary),
+        stance: "custom",
+        cost: parseCost(item.cost, scenario.responses[1].cost),
+        impact: parseImpact(item.impact, scenario.responses[1].impact),
+      });
+      if (parsed.length >= LIMITS.maxCustomResponses) break;
+    }
+    if (parsed.length > 0) next[scenario.id] = parsed;
+  }
+  return next;
+}
+
+function allowedResponseIds(
+  customResponses: Record<string, ScenarioResponse[]>,
+  scenarioId: string,
+): string[] {
+  const scenario = SCENARIOS.find((item) => item.id === scenarioId);
+  const defaults = scenario ? scenario.responses.map((item) => item.id) : [];
+  const extras = (customResponses[scenarioId] ?? []).map((item) => item.id);
+  return [...defaults, ...extras];
+}
+
+function parseScenarioProgress(
+  value: unknown,
+  customResponses: Record<string, ScenarioResponse[]>,
+): Record<string, ScenarioProgress> {
+  const next = defaultScenarioProgress();
+  if (!isRecord(value)) return next;
+  for (const scenarioId of SCENARIO_IDS) {
+    const item = value[scenarioId];
+    if (!isRecord(item)) continue;
+    const allowed = allowedResponseIds(customResponses, scenarioId);
+    const responseId =
+      typeof item.responseId === "string" && allowed.includes(item.responseId)
+        ? item.responseId
+        : null;
+    next[scenarioId] = {
+      solved: item.solved === true && responseId !== null,
+      responseId,
+    };
+  }
+  return next;
+}
+
+function parseResponseOverrides(
+  value: unknown,
+  customResponses: Record<string, ScenarioResponse[]>,
+): Record<string, ResponseOverride> {
+  const next: Record<string, ResponseOverride> = {};
+  if (!isRecord(value)) return next;
+  const allowed = new Set(DEFAULT_RESPONSE_IDS);
+  for (const list of Object.values(customResponses)) {
+    for (const item of list) allowed.add(item.id);
+  }
+  for (const [id, raw] of Object.entries(value)) {
+    if (!allowed.has(id) || !isRecord(raw)) continue;
+    const override: ResponseOverride = {};
+    if (typeof raw.label === "string") {
+      override.label = sanitizeText(raw.label, LIMITS.responseLabel);
+    }
+    if (typeof raw.summary === "string") {
+      override.summary = sanitizeText(raw.summary, LIMITS.responseSummary);
+    }
+    if (isRecord(raw.cost)) {
+      override.cost = parseCost(raw.cost, {
+        compute: 0,
+        power: 0,
+        capital: 0,
+        talent: 0,
+      });
+    }
+    if (isRecord(raw.impact)) {
+      override.impact = parseImpact(raw.impact, {
+        happiness: 0,
+        health: 0,
+        investment: 0,
+      });
+    }
+    if (override.label || override.summary || override.cost || override.impact) {
+      next[id] = override;
+    }
+  }
+  return next;
+}
+
 export function parseSimState(value: unknown): SimState | null {
   if (!isRecord(value)) return null;
   if (!isWorldType(value.worldType)) return null;
@@ -201,6 +424,7 @@ export function parseSimState(value: unknown): SimState | null {
   const heat = parsePercent(value.heat, DEFAULT_SIM_STATE.heat, LIMITS.minHeat, LIMITS.maxHeat);
   const customBorder = parseBorder(value.customBorder);
   const borderClosed = value.borderClosed === true && customBorder.length >= 3;
+  const customResponses = parseCustomResponses(value.customResponses);
   return {
     worldType: value.worldType,
     customWorldDesc: sanitizeText(value.customWorldDesc, LIMITS.customWorldDesc),
@@ -241,6 +465,10 @@ export function parseSimState(value: unknown): SimState | null {
     deckModes: parseDeckModes(value.deckModes),
     habitatPopulation: parsePopulation(value.habitatPopulation),
     infra: parseInfra(value.infra),
+    customResponses,
+    scenarioProgress: parseScenarioProgress(value.scenarioProgress, customResponses),
+    responseOverrides: parseResponseOverrides(value.responseOverrides, customResponses),
+    resourcePools: parseResourcePools(value.resourcePools),
   };
 }
 

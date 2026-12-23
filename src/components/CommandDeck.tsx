@@ -1,11 +1,10 @@
 import {
   COMPUTE_OPTIONS,
-  DOMAIN_TAB_ORDER,
-  DOMAINS,
   NETWORK_OPTIONS,
   getDomain,
   getOption,
 } from "../data/catalog";
+import { solvedCount } from "../sim/resources";
 import { LIMITS } from "../sim/limits";
 import { scoreTone, telemetryRows, type TelemetryRow } from "../sim/scoring";
 import {
@@ -28,7 +27,7 @@ import type {
   SimState,
 } from "../types";
 import { HeatSlider } from "./HeatSlider";
-import { RewriteLab } from "./RewriteLab";
+import { ScenarioBoard, type ScenarioStatusFilter } from "./ScenarioBoard";
 import { ScopeControls } from "./ScopeControls";
 import { ToggleSwitch } from "./ToggleSwitch";
 import type { BorderTool } from "./WorldCanvas";
@@ -47,6 +46,8 @@ type CommandDeckProps = {
   scores: RadarScores;
   activeTab: CommandTabId;
   selectedDomain: DomainId | null;
+  domainFilter: DomainId | "all";
+  statusFilter: ScenarioStatusFilter;
   borderTool: BorderTool;
   draftCount: number;
   renditionName: string;
@@ -55,6 +56,14 @@ type CommandDeckProps = {
   compareIds: string[];
   onTabChange: (tab: CommandTabId) => void;
   onSelectDomain: (domainId: DomainId, optionId: string) => void;
+  onDomainFilter: (domainId: DomainId | "all") => void;
+  onStatusFilter: (filter: ScenarioStatusFilter) => void;
+  onSolveScenario: (scenarioId: string, responseId: string) => void;
+  onUnsolveScenario: (scenarioId: string) => void;
+  onCustomizeResponse: (scenarioId: string, responseId: string) => void;
+  onAddCustomResponse: (scenarioId: string) => void;
+  onCustomizeResources: () => void;
+  onJumpToScenario: (scenarioId: string) => void;
   onCompute: (computeId: ComputeId) => void;
   onComputeAllocation: (value: number) => void;
   onNetwork: (networkId: NetworkId) => void;
@@ -128,6 +137,8 @@ export function CommandDeck({
   scores,
   activeTab,
   selectedDomain,
+  domainFilter,
+  statusFilter,
   borderTool,
   draftCount,
   renditionName,
@@ -136,6 +147,14 @@ export function CommandDeck({
   compareIds,
   onTabChange,
   onSelectDomain,
+  onDomainFilter,
+  onStatusFilter,
+  onSolveScenario,
+  onUnsolveScenario,
+  onCustomizeResponse,
+  onAddCustomResponse,
+  onCustomizeResources,
+  onJumpToScenario,
   onCompute,
   onComputeAllocation,
   onNetwork,
@@ -168,7 +187,7 @@ export function CommandDeck({
   onClearRenditions,
 }: CommandDeckProps) {
   const rows = telemetryRows(sim);
-  const focusedDomain = getDomain(selectedDomain ?? "economy");
+  const solved = solvedCount(sim);
 
   return (
     <section className="panel command-deck" id="command-deck">
@@ -188,8 +207,12 @@ export function CommandDeck({
             className={activeTab === tab.id ? "deck-tab selected" : "deck-tab"}
             onClick={() => onTabChange(tab.id)}
           >
-            <span className="deck-tab-full">{tab.label}</span>
-            <span className="deck-tab-short">{tab.short}</span>
+            <span className="deck-tab-full">
+              {tab.id === "domains" ? `${tab.label} · ${solved}/15` : tab.label}
+            </span>
+            <span className="deck-tab-short">
+              {tab.id === "domains" ? `${tab.short} ${solved}/15` : tab.short}
+            </span>
           </button>
         ))}
       </div>
@@ -295,79 +318,21 @@ export function CommandDeck({
       ) : null}
 
       {activeTab === "domains" ? (
-        <div role="tabpanel" id="panel-domains" aria-labelledby="tab-domains" className="tab-stack">
-          <p className="help-text">
-            Tune Economic, Health, Government, Feeding, Shopping & Culture, and Power. Each
-            domain stays single-select.
-          </p>
-          <div className="domain-switcher" role="tablist" aria-label="World domains">
-            {DOMAIN_TAB_ORDER.map((domainId) => {
-              const domain = getDomain(domainId);
-              return (
-                <button
-                  key={domainId}
-                  type="button"
-                  className={
-                    focusedDomain.id === domainId ? "chip selected" : "chip"
-                  }
-                  onClick={() => onSelectDomain(domainId, sim.domainSelections[domainId])}
-                >
-                  {domain.name}
-                </button>
-              );
-            })}
-          </div>
-          {DOMAINS.filter((domain) => domain.id === focusedDomain.id).map((domain) => {
-            const currentId = sim.domainSelections[domain.id];
-            const current = getOption(domain.options, currentId);
-            return (
-              <div
-                key={domain.id}
-                id={`domain-${domain.id}`}
-                className={
-                  selectedDomain === domain.id ? "domain-block highlighted" : "domain-block"
-                }
-              >
-                <h3>{domain.name}</h3>
-                <p className="section-copy">{domain.prompt}</p>
-                <label className="field">
-                  <span>Active policy</span>
-                  <select
-                    value={currentId}
-                    onChange={(event) => onSelectDomain(domain.id, event.target.value)}
-                  >
-                    {domain.options.map((option) => (
-                      <option key={option.id} value={option.id}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <p className="help-text">{current.summary}</p>
-                <div className="segmented" role="radiogroup" aria-label={`${domain.name} policy`}>
-                  {domain.options.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={currentId === option.id}
-                      className={currentId === option.id ? "chip selected" : "chip"}
-                      onClick={() => onSelectDomain(domain.id, option.id)}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="impact-line">
-                  Impact HAP {current.impact.happiness} · HLT {current.impact.health} · INV{" "}
-                  {current.impact.investment}
-                </p>
-              </div>
-            );
-          })}
-          <RewriteLab
-            customTwist={sim.customTwist}
-            twistBoost={sim.twistBoost}
+        <div role="tabpanel" id="panel-domains" aria-labelledby="tab-domains">
+          <ScenarioBoard
+            sim={sim}
+            selectedDomain={selectedDomain}
+            domainFilter={domainFilter}
+            statusFilter={statusFilter}
+            onDomainFilter={onDomainFilter}
+            onStatusFilter={onStatusFilter}
+            onSelectDomainPolicy={onSelectDomain}
+            onSolve={onSolveScenario}
+            onUnsolve={onUnsolveScenario}
+            onCustomizeResponse={onCustomizeResponse}
+            onAddCustomResponse={onAddCustomResponse}
+            onCustomizeResources={onCustomizeResources}
+            onJumpToScenario={onJumpToScenario}
             onTwistChange={onTwistChange}
             onBoostChange={onBoostChange}
           />
