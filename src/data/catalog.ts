@@ -232,16 +232,43 @@ export const GLOBAL_ZONES: Array<{ id: GlobalZoneId; label: string; short: strin
   { id: "europe", label: "Europe", short: "EUROPE" },
   { id: "africa", label: "Africa", short: "AFRICA" },
   { id: "asia-pacific", label: "Asia-Pacific", short: "ASIA-PAC" },
-  { id: "polar-maritime", label: "Polar / Maritime", short: "POLAR" },
+  { id: "polar-maritime", label: "Polar", short: "POLAR" },
 ];
+
+export const NORTHERN_BLOC_ZONES: GlobalZoneId[] = ["north-america", "europe", "polar-maritime"];
 
 export const REGION_PRESETS: Array<{ id: Exclude<RegionPresetId, "custom-drawn">; label: string }> = [
   { id: "united-states", label: "United States" },
   { id: "european-union", label: "European Union" },
   { id: "japan", label: "Japan" },
   { id: "nordic-bloc", label: "Nordic Bloc" },
+  { id: "singapore", label: "Singapore" },
+  { id: "brazil", label: "Brazil" },
   { id: "island-nation", label: "Island Nation" },
   { id: "custom-corridor", label: "Custom Corridor" },
+];
+
+export const COUNTRY_QUICK_PRESETS: Array<{
+  id: RegionPresetId;
+  label: string;
+}> = [
+  { id: "united-states", label: "United States" },
+  { id: "european-union", label: "European Union" },
+  { id: "japan", label: "Japan" },
+  { id: "nordic-bloc", label: "Nordic Bloc" },
+  { id: "singapore", label: "Singapore" },
+  { id: "brazil", label: "Brazil" },
+  { id: "custom-drawn", label: "Custom Drawn Border" },
+];
+
+export const BORDER_OPENNESS: Array<{
+  id: "closed" | "selective" | "open";
+  label: string;
+  detail: string;
+}> = [
+  { id: "closed", label: "Closed", detail: "Tight domestic control, slower trade" },
+  { id: "selective", label: "Selective", detail: "Screened corridors with partner lanes" },
+  { id: "open", label: "Open", detail: "Open exchange with neighboring regions" },
 ];
 
 export const HABITAT_CHASSIS: Array<{ id: HabitatChassis; label: string; summary: string }> = [

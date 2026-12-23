@@ -17,6 +17,7 @@ import type {
   DeckId,
   DeckMode,
   DomainId,
+  BorderOpenness,
   GlobalZoneId,
   HabitatChassis,
   NetworkId,
@@ -62,7 +63,12 @@ type CommandDeckProps = {
   onTwistChange: (value: string) => void;
   onBoostChange: (value: RadarKey) => void;
   onSetZoneOpen: (zoneId: GlobalZoneId, open: boolean) => void;
+  onOpenAllZones: () => void;
+  onClosePolar: () => void;
+  onNorthernBloc: () => void;
   onRegionPreset: (preset: RegionPresetId) => void;
+  onRegionName: (name: string) => void;
+  onBorderOpenness: (openness: BorderOpenness) => void;
   onBorderTool: (tool: BorderTool) => void;
   onCloseBorder: () => void;
   onClearBorder: () => void;
@@ -138,7 +144,12 @@ export function CommandDeck({
   onTwistChange,
   onBoostChange,
   onSetZoneOpen,
+  onOpenAllZones,
+  onClosePolar,
+  onNorthernBloc,
   onRegionPreset,
+  onRegionName,
+  onBorderOpenness,
   onBorderTool,
   onCloseBorder,
   onClearBorder,
@@ -187,10 +198,17 @@ export function CommandDeck({
         <div role="tabpanel" id="panel-scope" aria-labelledby="tab-scope">
           <ScopeControls
             sim={sim}
+            scores={scores}
             borderTool={borderTool}
             draftCount={draftCount}
             onSetZoneOpen={onSetZoneOpen}
+            onOpenAllZones={onOpenAllZones}
+            onClosePolar={onClosePolar}
+            onNorthernBloc={onNorthernBloc}
+            onInfra={(key, value) => onInfra(key, value)}
             onRegionPreset={onRegionPreset}
+            onRegionName={onRegionName}
+            onBorderOpenness={onBorderOpenness}
             onBorderTool={onBorderTool}
             onCloseBorder={onCloseBorder}
             onClearBorder={onClearBorder}

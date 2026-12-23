@@ -1,5 +1,6 @@
 export const LIMITS = {
   customWorldDesc: 80,
+  regionName: 48,
   customTwist: 280,
   renditionName: 40,
   maxRenditions: 12,

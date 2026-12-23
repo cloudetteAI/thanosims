@@ -45,9 +45,13 @@ export type RegionPresetId =
   | "european-union"
   | "japan"
   | "nordic-bloc"
+  | "singapore"
+  | "brazil"
   | "island-nation"
   | "custom-corridor"
   | "custom-drawn";
+
+export type BorderOpenness = "closed" | "selective" | "open";
 
 export type HabitatChassis = "spaceship" | "silo" | "orbital";
 
@@ -66,6 +70,8 @@ export type InfraToggles = {
   renewableBaseload: boolean;
   edgeAutonomy: boolean;
   privacyEnclaves: boolean;
+  orbitalPowerRelays: boolean;
+  openTradeCorridors: boolean;
 };
 
 export type SimState = {
@@ -80,6 +86,8 @@ export type SimState = {
   twistBoost: RadarKey;
   closedZones: GlobalZoneId[];
   regionPreset: RegionPresetId;
+  regionName: string;
+  borderOpenness: BorderOpenness;
   customBorder: BorderPoint[];
   borderClosed: boolean;
   showDistricts: boolean;

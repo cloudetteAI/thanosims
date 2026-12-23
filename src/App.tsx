@@ -1,15 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
 import { CommandDeck, type CommandTabId } from "./components/CommandDeck";
+import { CustomizeDrawer } from "./components/CustomizeDrawer";
+import { EmulationBar } from "./components/EmulationBar";
+import { HeatDrawer } from "./components/HeatDrawer";
 import { KpiStrip } from "./components/KpiStrip";
 import { RadarChart, type RadarSeries } from "./components/RadarChart";
 import { ScopeSelector } from "./components/ScopeSelector";
 import { WorldCanvas, type BorderTool } from "./components/WorldCanvas";
-import { COMPUTE_OPTIONS, NETWORK_OPTIONS, getOption } from "./data/catalog";
+import {
+  COMPUTE_OPTIONS,
+  GLOBAL_ZONE_IDS,
+  NETWORK_OPTIONS,
+  NORTHERN_BLOC_ZONES,
+  REGION_PRESETS,
+  getOption,
+} from "./data/catalog";
 import { cloneSimState, DEFAULT_SIM_STATE } from "./sim/defaults";
 import { LIMITS } from "./sim/limits";
 import {
   computeScores,
   cultureChoiceLabel,
+  customizationHint,
   emulationBanner,
   worldLabel,
 } from "./sim/scoring";
@@ -25,6 +36,7 @@ import {
 } from "./sim/storage";
 import { sanitizeText } from "./sim/text";
 import type {
+  BorderOpenness,
   BorderPoint,
   ComputeId,
   DeckId,
@@ -50,6 +62,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<CommandTabId>("scope");
   const [borderTool, setBorderTool] = useState<BorderTool>("idle");
   const [draftBorder, setDraftBorder] = useState<BorderPoint[]>([]);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [heatOpen, setHeatOpen] = useState(false);
   const [status, setStatus] = useState("Select one emulation scope, then watch the radars respond.");
 
   const scores = useMemo(() => computeScores(sim), [sim]);
@@ -57,6 +71,7 @@ export default function App() {
   const selectedNetwork = getOption(NETWORK_OPTIONS, sim.networkId);
   const baseline = renditions.find((item) => item.id === baselineId) ?? renditions[0] ?? null;
   const banner = emulationBanner(sim);
+  const hint = customizationHint(sim);
 
   useEffect(() => {
     saveSession(sim);
@@ -104,6 +119,8 @@ export default function App() {
     setSim((prev) => ({ ...prev, worldType }));
     setBorderTool("idle");
     setActiveTab("scope");
+    setCustomizeOpen(false);
+    setHeatOpen(false);
     setStatus(`Switched emulation scope to ${worldType === "global" ? "Global World" : worldType === "isolated" ? "Isolated Country / Region" : "Custom Habitat"}.`);
   };
 
@@ -150,6 +167,8 @@ export default function App() {
     setBorderTool("idle");
     setDraftBorder([]);
     setActiveTab("scope");
+    setCustomizeOpen(false);
+    setHeatOpen(false);
     setStatus("Scenario controls restored to the beta defaults.");
   };
 
@@ -173,6 +192,69 @@ export default function App() {
       }
       return prev;
     });
+  };
+
+  const openAllZones = () => {
+    setSim((prev) => ({ ...prev, closedZones: [] }));
+    setStatus("All six world regions are open.");
+  };
+
+  const closePolar = () => {
+    setSim((prev) => ({
+      ...prev,
+      closedZones: prev.closedZones.includes("polar-maritime")
+        ? prev.closedZones
+        : [...prev.closedZones, "polar-maritime"],
+    }));
+    setStatus("Polar region sealed.");
+  };
+
+  const applyNorthernBloc = () => {
+    setSim((prev) => ({
+      ...prev,
+      closedZones: GLOBAL_ZONE_IDS.filter((zoneId) => !NORTHERN_BLOC_ZONES.includes(zoneId)),
+    }));
+    setStatus("Northern Bloc active: North America, Europe, and Polar remain open.");
+  };
+
+  const regionNameForPreset = (preset: RegionPresetId): string => {
+    if (preset === "custom-drawn") return "Custom Drawn Border";
+    return REGION_PRESETS.find((item) => item.id === preset)?.label ?? "United States";
+  };
+
+  const handleRegionPreset = (preset: RegionPresetId) => {
+    setSim((prev) => ({
+      ...prev,
+      regionPreset: preset,
+      regionName: regionNameForPreset(preset),
+    }));
+    if (preset === "custom-drawn" && !sim.borderClosed) {
+      setBorderTool("vertex");
+      setCustomizeOpen(false);
+      setStatus("Draw a custom border on the live map.");
+      document.getElementById("world-viewport")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+      return;
+    }
+    setBorderTool("idle");
+  };
+
+  const handleBorderTool = (tool: BorderTool) => {
+    setBorderTool(tool);
+    if (tool !== "idle") {
+      setCustomizeOpen(false);
+      setStatus(
+        tool === "freehand"
+          ? "Freehand border drawing is live on the map."
+          : "Tap the map to place border vertices.",
+      );
+      document.getElementById("world-viewport")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }
   };
 
   const cycleDeck = (deckId: DeckId) => {
@@ -208,6 +290,7 @@ export default function App() {
     setSim((prev) => ({
       ...prev,
       regionPreset: "custom-drawn",
+      regionName: prev.regionName.trim() ? prev.regionName : "Custom Drawn Border",
       customBorder: draftBorder.map((point) => ({ ...point })),
       borderClosed: true,
     }));
@@ -221,6 +304,8 @@ export default function App() {
     setSim((prev) => ({
       ...prev,
       regionPreset: prev.regionPreset === "custom-drawn" ? "united-states" : prev.regionPreset,
+      regionName:
+        prev.regionPreset === "custom-drawn" ? "United States" : prev.regionName,
       customBorder: [],
       borderClosed: false,
     }));
@@ -238,6 +323,8 @@ export default function App() {
     setBorderTool("idle");
     setDraftBorder([]);
     setActiveTab("scope");
+    setCustomizeOpen(false);
+    setHeatOpen(false);
     setStatus("Reset complete. Local renditions and session data were cleared.");
   };
 
@@ -272,14 +359,26 @@ export default function App() {
       <main className="page">
         <ScopeSelector worldType={sim.worldType} onChange={handleWorldType} />
 
-        <div className="emulation-banner" role="status" aria-live="polite">
-          {banner}
-        </div>
+        <EmulationBar
+          banner={banner}
+          hint={hint}
+          onCustomize={() => {
+            setHeatOpen(false);
+            setCustomizeOpen(true);
+          }}
+        />
 
-        <KpiStrip scores={scores} heat={sim.heat} />
+        <KpiStrip
+          scores={scores}
+          heat={sim.heat}
+          onOpenHeat={() => {
+            setCustomizeOpen(false);
+            setHeatOpen(true);
+          }}
+        />
 
         <section className="live-grid">
-          <article className="panel viewport-panel">
+          <article className="panel viewport-panel" id="world-viewport">
             <div className="panel-head compact-head">
               <p className="section-kicker">HOLO TABLE // LIVE</p>
               <h2>World emulation view</h2>
@@ -296,6 +395,7 @@ export default function App() {
                 selectedDomain,
                 closedZones: sim.closedZones,
                 regionPreset: sim.regionPreset,
+                regionName: sim.regionName,
                 customBorder: sim.customBorder,
                 borderClosed: sim.borderClosed,
                 showDistricts: sim.showDistricts,
@@ -376,11 +476,13 @@ export default function App() {
           onTwistChange={(customTwist) => updateSim({ customTwist })}
           onBoostChange={(twistBoost: RadarKey) => updateSim({ twistBoost })}
           onSetZoneOpen={setZoneOpen}
-          onRegionPreset={(preset: RegionPresetId) => {
-            setSim((prev) => ({ ...prev, regionPreset: preset }));
-            setBorderTool("idle");
-          }}
-          onBorderTool={setBorderTool}
+          onOpenAllZones={openAllZones}
+          onClosePolar={closePolar}
+          onNorthernBloc={applyNorthernBloc}
+          onRegionPreset={handleRegionPreset}
+          onRegionName={(regionName) => updateSim({ regionName })}
+          onBorderOpenness={(borderOpenness: BorderOpenness) => updateSim({ borderOpenness })}
+          onBorderTool={handleBorderTool}
           onCloseBorder={closeBorder}
           onClearBorder={clearBorder}
           onShowDistricts={(showDistricts) => updateSim({ showDistricts })}
@@ -397,6 +499,8 @@ export default function App() {
             setSim(cloneSimState(match.state));
             setDraftBorder([]);
             setBorderTool("idle");
+            setCustomizeOpen(false);
+            setHeatOpen(false);
             setStatus(`Loaded “${match.name}” into the live simulator.`);
           }}
           onDelete={(id) => {
@@ -434,6 +538,41 @@ export default function App() {
           </button>
         </section>
       </main>
+
+      <CustomizeDrawer
+        open={customizeOpen}
+        sim={sim}
+        scores={scores}
+        borderTool={borderTool}
+        draftCount={draftBorder.length}
+        onClose={() => setCustomizeOpen(false)}
+        onSetZoneOpen={setZoneOpen}
+        onOpenAllZones={openAllZones}
+        onClosePolar={closePolar}
+        onNorthernBloc={applyNorthernBloc}
+        onInfra={(key, value) =>
+          setSim((prev) => ({ ...prev, infra: { ...prev.infra, [key]: value } }))
+        }
+        onRegionPreset={handleRegionPreset}
+        onRegionName={(regionName) => updateSim({ regionName })}
+        onBorderOpenness={(borderOpenness) => updateSim({ borderOpenness })}
+        onBorderTool={handleBorderTool}
+        onCloseBorder={closeBorder}
+        onClearBorder={clearBorder}
+        onShowDistricts={(showDistricts) => updateSim({ showDistricts })}
+        onShowMapOverlay={(showMapOverlay) => updateSim({ showMapOverlay })}
+        onChassis={(chassis: HabitatChassis) => updateSim({ habitatChassis: chassis })}
+        onSetDeckMode={setDeckMode}
+        onHabitatLabel={(customWorldDesc) => updateSim({ customWorldDesc })}
+        onPopulation={(habitatPopulation) => updateSim({ habitatPopulation })}
+      />
+
+      <HeatDrawer
+        open={heatOpen}
+        heat={sim.heat}
+        onHeat={(heat) => updateSim({ heat })}
+        onClose={() => setHeatOpen(false)}
+      />
     </div>
   );
 }

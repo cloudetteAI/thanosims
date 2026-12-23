@@ -5,6 +5,8 @@ A standalone, mobile-first world simulator. Remix today's resources across world
 ## What you can do
 
 - Choose exactly one emulation scope up front: Global (The World), Isolated Country / Region, or Custom / Isolated Use Case.
+- Tap the Active Emulation bar or its Customize button to open a world-specific pop-out: seal global regions, pick a country and border, or retask habitat decks. The same controls stay in sync on the Scope & Boundaries tab.
+- Tap the Heat tile to open a focused decision-heat pop-out with Measured, Bold, and Aggressive presets.
 - Watch the live holographic viewport immediately below that selector: a rotatable globe with sealable zones, a cartographic region map with preset or drawn borders, or a spaceship / silo / orbital cutaway with editable decks.
 - See refined 2030 human silhouettes moving through open regions and habitat decks.
 - Tune the world from a tabbed command deck with toggles, sliders, dropdowns, and telemetry tables.

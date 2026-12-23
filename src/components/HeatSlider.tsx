@@ -4,19 +4,20 @@ import { heatAggressiveness, heatLabel } from "../sim/text";
 type HeatSliderProps = {
   heat: number;
   onChange: (heat: number) => void;
+  id?: string;
 };
 
-export function HeatSlider({ heat, onChange }: HeatSliderProps) {
+export function HeatSlider({ heat, onChange, id = "decision-heat" }: HeatSliderProps) {
   return (
     <div className="heat-panel">
       <div className="heat-head">
-        <label htmlFor="decision-heat">Decision heat throttle</label>
+        <label htmlFor={id}>Decision heat throttle</label>
         <strong>
           {heat}% · {heatLabel(heat)}
         </strong>
       </div>
       <input
-        id="decision-heat"
+        id={id}
         className="heat-slider"
         type="range"
         min={LIMITS.minHeat}

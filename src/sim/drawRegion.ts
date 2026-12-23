@@ -148,10 +148,12 @@ export function drawRegion(
 
   drawCitizens(ctx, people);
 
-  const presetLabel =
-    state.regionPreset === "custom-drawn"
+  const presetLabel = (
+    state.regionName.trim() ||
+    (state.regionPreset === "custom-drawn"
       ? "CUSTOM BORDER"
-      : (REGION_PRESETS.find((preset) => preset.id === state.regionPreset)?.label ?? "REGION").toUpperCase();
+      : (REGION_PRESETS.find((preset) => preset.id === state.regionPreset)?.label ?? "REGION"))
+  ).toUpperCase();
   const population = Math.round(180000 + state.scores.happiness * 1200 + state.scores.health * 900);
   drawScopeHud(
     ctx,

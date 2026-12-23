@@ -8,6 +8,7 @@ import {
   HABITAT_CHASSIS_IDS,
   NETWORK_IDS,
   REGION_PRESET_IDS,
+  REGION_PRESETS,
   WORLD_TYPE_IDS,
 } from "../data/catalog";
 import type {
@@ -17,6 +18,7 @@ import type {
   DeckModes,
   DomainId,
   DomainSelections,
+  BorderOpenness,
   GlobalZoneId,
   HabitatChassis,
   InfraToggles,
@@ -148,7 +150,24 @@ function parseInfra(value: unknown): InfraToggles {
     renewableBaseload: parseBoolean(value.renewableBaseload, DEFAULT_INFRA.renewableBaseload),
     edgeAutonomy: parseBoolean(value.edgeAutonomy, DEFAULT_INFRA.edgeAutonomy),
     privacyEnclaves: parseBoolean(value.privacyEnclaves, DEFAULT_INFRA.privacyEnclaves),
+    orbitalPowerRelays: parseBoolean(
+      value.orbitalPowerRelays,
+      DEFAULT_INFRA.orbitalPowerRelays,
+    ),
+    openTradeCorridors: parseBoolean(
+      value.openTradeCorridors,
+      DEFAULT_INFRA.openTradeCorridors,
+    ),
   };
+}
+
+function isBorderOpenness(value: unknown): value is BorderOpenness {
+  return value === "closed" || value === "selective" || value === "open";
+}
+
+function defaultRegionName(preset: RegionPresetId): string {
+  if (preset === "custom-drawn") return "Custom Drawn Border";
+  return REGION_PRESETS.find((item) => item.id === preset)?.label ?? "United States";
 }
 
 function parseDomainSelections(value: unknown): DomainSelections | null {
@@ -201,6 +220,17 @@ export function parseSimState(value: unknown): SimState | null {
     regionPreset: isRegionPreset(value.regionPreset)
       ? value.regionPreset
       : DEFAULT_SIM_STATE.regionPreset,
+    regionName:
+      typeof value.regionName === "string"
+        ? sanitizeText(value.regionName, LIMITS.regionName)
+        : defaultRegionName(
+            isRegionPreset(value.regionPreset)
+              ? value.regionPreset
+              : DEFAULT_SIM_STATE.regionPreset,
+          ),
+    borderOpenness: isBorderOpenness(value.borderOpenness)
+      ? value.borderOpenness
+      : DEFAULT_SIM_STATE.borderOpenness,
     customBorder,
     borderClosed,
     showDistricts: parseBoolean(value.showDistricts, DEFAULT_SIM_STATE.showDistricts),

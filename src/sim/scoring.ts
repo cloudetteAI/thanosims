@@ -106,6 +106,12 @@ export function computeScores(state: SimState): RadarScores {
     } else if (state.regionPreset === "european-union") {
       happiness += 1;
       investment += 1;
+    } else if (state.regionPreset === "singapore") {
+      health += 1;
+      investment += 2;
+    } else if (state.regionPreset === "brazil") {
+      happiness += 1;
+      investment += 1;
     } else if (state.regionPreset === "island-nation") {
       health += 1;
       investment -= 1;
@@ -114,6 +120,14 @@ export function computeScores(state: SimState): RadarScores {
     } else if (state.regionPreset === "custom-drawn" && state.borderClosed) {
       happiness += 1;
       investment += 1;
+    }
+
+    if (state.borderOpenness === "open") {
+      happiness += 1.2;
+      investment += 1.6;
+    } else if (state.borderOpenness === "closed") {
+      health += 0.8;
+      investment -= 1.4;
     }
   }
 
@@ -138,6 +152,22 @@ export function computeScores(state: SimState): RadarScores {
     happiness += 1.4;
     health += 0.8;
     investment -= 0.7;
+  }
+
+  if (state.worldType === "global") {
+    if (state.infra.orbitalPowerRelays) {
+      health += 1.1;
+      investment += 1.8;
+    } else {
+      investment -= 1.2;
+    }
+    if (state.infra.openTradeCorridors) {
+      happiness += 1.3;
+      investment += 1.5;
+    } else {
+      happiness -= 1.1;
+      investment -= 1.6;
+    }
   }
 
   if (state.worldType === "custom") {
@@ -184,8 +214,23 @@ export function scoreTone(score: number): ScoreTone {
 }
 
 export function regionLabel(state: SimState): string {
-  if (state.regionPreset === "custom-drawn") return "Custom border";
+  const custom = state.regionName.trim();
+  if (custom) return custom;
+  if (state.regionPreset === "custom-drawn") return "Custom Drawn Border";
   return REGION_PRESETS.find((preset) => preset.id === state.regionPreset)?.label ?? "Isolated";
+}
+
+export function customizationHint(state: SimState): string {
+  if (state.worldType === "global") {
+    const open = 6 - state.closedZones.length;
+    return `${open}/6 regions active · Customize`;
+  }
+  if (state.worldType === "isolated") {
+    return `${regionLabel(state)} · Change country`;
+  }
+  const chassis = habitatChassisLabel(state);
+  const openDecks = Object.values(state.deckModes).filter((mode) => mode !== "sealed").length;
+  return `${chassis} · ${openDecks}/6 decks · Customize`;
 }
 
 export function habitatChassisLabel(state: SimState): string {
@@ -321,6 +366,29 @@ export function telemetryRows(state: SimState): TelemetryRow[] {
     },
   ];
 
+  if (state.worldType === "global") {
+    rows.push(
+      {
+        id: "orbital-relays",
+        system: "Orbital power relays",
+        policy: state.infra.orbitalPowerRelays ? "Online" : "Offline",
+        heatMultiplier: "1.00×",
+        happiness: 0,
+        health: state.infra.orbitalPowerRelays ? 1.1 : 0,
+        investment: state.infra.orbitalPowerRelays ? 1.8 : -1.2,
+      },
+      {
+        id: "trade-corridors",
+        system: "Open trade corridors",
+        policy: state.infra.openTradeCorridors ? "Open" : "Restricted",
+        heatMultiplier: "1.00×",
+        happiness: state.infra.openTradeCorridors ? 1.3 : -1.1,
+        health: 0,
+        investment: state.infra.openTradeCorridors ? 1.5 : -1.6,
+      },
+    );
+  }
+
   for (const domain of DOMAINS) {
     const choice = getOption(
       domain.options,
@@ -377,18 +445,25 @@ export function telemetryRows(state: SimState): TelemetryRow[] {
       health:
         state.regionPreset === "nordic-bloc"
           ? 2
-          : state.regionPreset === "japan" || state.regionPreset === "island-nation"
+          : state.regionPreset === "japan" ||
+              state.regionPreset === "island-nation" ||
+              state.regionPreset === "singapore"
             ? 1
-            : 0,
+            : state.borderOpenness === "closed"
+              ? 0.8
+              : 0,
       investment:
-        state.regionPreset === "japan" ||
-        state.regionPreset === "european-union" ||
-        state.regionPreset === "custom-corridor" ||
-        (state.regionPreset === "custom-drawn" && state.borderClosed)
-          ? 1
-          : state.regionPreset === "island-nation"
-            ? -1
-            : 0,
+        state.regionPreset === "singapore"
+          ? 2
+          : state.regionPreset === "japan" ||
+              state.regionPreset === "european-union" ||
+              state.regionPreset === "brazil" ||
+              state.regionPreset === "custom-corridor" ||
+              (state.regionPreset === "custom-drawn" && state.borderClosed)
+            ? 1
+            : state.regionPreset === "island-nation"
+              ? -1
+              : 0,
     });
   }
 
