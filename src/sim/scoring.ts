@@ -8,7 +8,14 @@ import {
   WORLD_TYPES,
   getOption,
 } from "../data/catalog";
+import { SCENARIOS } from "../data/scenarios";
 import type { DeckId, RadarKey, RadarScores, ScoreTone, SimState } from "../types";
+import {
+  evaluateResources,
+  findResponse,
+  scenarioImpactTotal,
+  solvedCount,
+} from "./resources";
 import { clamp } from "./text";
 
 const DECK_SEAL_IMPACT: Record<DeckId, RadarScores> = {
@@ -197,6 +204,26 @@ export function computeScores(state: SimState): RadarScores {
     happiness -= popDelta * 1.1;
     health -= popDelta * 1.3;
     investment += popDelta * 0.8;
+  }
+
+  const scenarioScale = 0.62;
+  const solvedImpact = scenarioImpactTotal(state);
+  happiness += solvedImpact.happiness * heatFactorValue * scenarioScale;
+  health += solvedImpact.health * heatFactorValue * scenarioScale;
+  investment += solvedImpact.investment * heatFactorValue * scenarioScale;
+
+  const resources = evaluateResources(state);
+  if (resources.depleted) {
+    happiness -= 7;
+    health -= 6;
+    investment -= 8;
+    for (const item of resources.overdrawn) {
+      if (item.deficit > 0) {
+        happiness -= 1.2;
+        health -= 1.1;
+        investment -= 1.4;
+      }
+    }
   }
 
   return {
@@ -404,6 +431,36 @@ export function telemetryRows(state: SimState): TelemetryRow[] {
       investment: roundDelta(choice.impact.investment * factor * domainScale),
     });
   }
+
+  const scenarioScale = 0.62;
+  for (const scenario of SCENARIOS) {
+    const progress = state.scenarioProgress[scenario.id];
+    if (!progress?.solved || !progress.responseId) continue;
+    const response = findResponse(state, scenario.id, progress.responseId);
+    if (!response) continue;
+    rows.push({
+      id: scenario.id,
+      system: scenario.title,
+      policy: response.label,
+      heatMultiplier: `${factor.toFixed(2)}×`,
+      happiness: roundDelta(response.impact.happiness * factor * scenarioScale),
+      health: roundDelta(response.impact.health * factor * scenarioScale),
+      investment: roundDelta(response.impact.investment * factor * scenarioScale),
+    });
+  }
+
+  const resources = evaluateResources(state);
+  rows.push({
+    id: "resources",
+    system: "Resource pool",
+    policy: resources.depleted
+      ? `Depleted · ${solvedCount(state)}/15 solved`
+      : `${Math.round(resources.utilization * 100)}% utilized · ${solvedCount(state)}/15 solved`,
+    heatMultiplier: "1.00×",
+    happiness: resources.depleted ? -7 : 0,
+    health: resources.depleted ? -6 : 0,
+    investment: resources.depleted ? -8 : 0,
+  });
 
   if (state.customTwist.trim().length > 0) {
     rows.push({

@@ -4,10 +4,11 @@ import type { RadarScores } from "../types";
 type KpiStripProps = {
   scores: RadarScores;
   heat: number;
+  strained?: boolean;
   onOpenHeat: () => void;
 };
 
-export function KpiStrip({ scores, heat, onOpenHeat }: KpiStripProps) {
+export function KpiStrip({ scores, heat, strained = false, onOpenHeat }: KpiStripProps) {
   const items = [
     { key: "happiness", label: "Happiness", value: scores.happiness, suffix: "" },
     { key: "health", label: "Health", value: scores.health, suffix: "" },
@@ -15,9 +16,15 @@ export function KpiStrip({ scores, heat, onOpenHeat }: KpiStripProps) {
   ] as const;
 
   return (
-    <div className="kpi-strip" aria-label="Live radar and heat readouts">
+    <div
+      className={strained ? "kpi-strip strained" : "kpi-strip"}
+      aria-label="Live radar and heat readouts"
+    >
       {items.map((item) => (
-        <div key={item.key} className={`kpi-chip tone-${scoreTone(item.value)}`}>
+        <div
+          key={item.key}
+          className={`kpi-chip tone-${scoreTone(item.value)}${strained ? " strained" : ""}`}
+        >
           <span className="kpi-label">{item.label}</span>
           <strong>
             {item.value}

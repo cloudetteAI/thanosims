@@ -6,10 +6,40 @@ export type RadarScores = {
   investment: number;
 };
 
-export type OptionItem = {
+export type CoreResourceId = "compute" | "power" | "capital" | "talent";
+
+export type ResourceCategory = CoreResourceId | "general";
+
+export type ResourceCost = Record<CoreResourceId, number>;
+
+export type FutureResource = {
+  id: string;
+  name: string;
+  capacity: number;
+  unit: string;
+  category: ResourceCategory;
+};
+
+export type ResourcePool = {
+  compute: number;
+  power: number;
+  capital: number;
+  talent: number;
+  future: FutureResource[];
+};
+
+export type WorldTypeId = "global" | "isolated" | "custom";
+
+export type ResourcePools = Record<WorldTypeId, ResourcePool>;
+
+export type ResponseStance = "lean" | "balanced" | "transformative" | "custom";
+
+export type ScenarioResponse = {
   id: string;
   label: string;
   summary: string;
+  stance: ResponseStance;
+  cost: ResourceCost;
   impact: RadarScores;
 };
 
@@ -21,6 +51,33 @@ export type DomainId =
   | "feeding"
   | "culture";
 
+export type DomainScenario = {
+  id: string;
+  domainId: DomainId;
+  title: string;
+  problem: string;
+  responses: [ScenarioResponse, ScenarioResponse, ScenarioResponse];
+};
+
+export type ScenarioProgress = {
+  solved: boolean;
+  responseId: string | null;
+};
+
+export type ResponseOverride = {
+  label?: string;
+  summary?: string;
+  cost?: ResourceCost;
+  impact?: RadarScores;
+};
+
+export type OptionItem = {
+  id: string;
+  label: string;
+  summary: string;
+  impact: RadarScores;
+};
+
 export type DomainConfig = {
   id: DomainId;
   name: string;
@@ -28,7 +85,6 @@ export type DomainConfig = {
   options: [OptionItem, OptionItem, OptionItem];
 };
 
-export type WorldTypeId = "global" | "isolated" | "custom";
 export type ComputeId = "edge" | "remixed" | "ai-core";
 export type NetworkId = "mesh" | "optical" | "cloud";
 
@@ -96,6 +152,10 @@ export type SimState = {
   deckModes: DeckModes;
   habitatPopulation: number;
   infra: InfraToggles;
+  scenarioProgress: Record<string, ScenarioProgress>;
+  responseOverrides: Record<string, ResponseOverride>;
+  customResponses: Record<string, ScenarioResponse[]>;
+  resourcePools: ResourcePools;
 };
 
 export type RenditionSnapshot = {

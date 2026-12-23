@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { CommandDeck, type CommandTabId } from "./components/CommandDeck";
 import { CustomizeDrawer } from "./components/CustomizeDrawer";
+import { DepletionBanner } from "./components/DepletionBanner";
 import { EmulationBar } from "./components/EmulationBar";
 import { HeatDrawer } from "./components/HeatDrawer";
 import { KpiStrip } from "./components/KpiStrip";
 import { RadarChart, type RadarSeries } from "./components/RadarChart";
+import { ResourceDrawer } from "./components/ResourceDrawer";
+import { ResourceMeter } from "./components/ResourceMeter";
+import { ResponseDrawer, type ResponseEditorTarget } from "./components/ResponseDrawer";
+import type { ScenarioStatusFilter } from "./components/ScenarioBoard";
 import { ScopeSelector } from "./components/ScopeSelector";
 import { WorldCanvas, type BorderTool } from "./components/WorldCanvas";
 import {
@@ -15,8 +20,14 @@ import {
   REGION_PRESETS,
   getOption,
 } from "./data/catalog";
+import { getScenario } from "./data/scenarios";
 import { cloneSimState, DEFAULT_SIM_STATE } from "./sim/defaults";
 import { LIMITS } from "./sim/limits";
+import {
+  defaultResourcePool,
+  evaluateResources,
+  solvedCount,
+} from "./sim/resources";
 import {
   computeScores,
   cultureChoiceLabel,
@@ -42,15 +53,19 @@ import type {
   DeckId,
   DeckMode,
   DomainId,
+  FutureResource,
   GlobalZoneId,
   HabitatChassis,
   NetworkId,
   RadarKey,
   RegionPresetId,
   RenditionSnapshot,
+  ResourceCost,
+  ScenarioResponse,
   SimState,
   WorldTypeId,
 } from "./types";
+import type { CoreResourceId } from "./types";
 
 export default function App() {
   const [sim, setSim] = useState<SimState>(() => loadSession());
@@ -59,14 +74,20 @@ export default function App() {
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [renditionName, setRenditionName] = useState("");
   const [selectedDomain, setSelectedDomain] = useState<DomainId | null>(null);
+  const [domainFilter, setDomainFilter] = useState<DomainId | "all">("all");
+  const [statusFilter, setStatusFilter] = useState<ScenarioStatusFilter>("all");
   const [activeTab, setActiveTab] = useState<CommandTabId>("scope");
   const [borderTool, setBorderTool] = useState<BorderTool>("idle");
   const [draftBorder, setDraftBorder] = useState<BorderPoint[]>([]);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [heatOpen, setHeatOpen] = useState(false);
+  const [resourcesOpen, setResourcesOpen] = useState(false);
+  const [responseEditor, setResponseEditor] = useState<ResponseEditorTarget | null>(null);
   const [status, setStatus] = useState("Select one emulation scope, then watch the radars respond.");
 
   const scores = useMemo(() => computeScores(sim), [sim]);
+  const resources = useMemo(() => evaluateResources(sim), [sim]);
+  const solved = solvedCount(sim);
   const selectedCompute = getOption(COMPUTE_OPTIONS, sim.computeId);
   const selectedNetwork = getOption(NETWORK_OPTIONS, sim.networkId);
   const baseline = renditions.find((item) => item.id === baselineId) ?? renditions[0] ?? null;
@@ -119,8 +140,7 @@ export default function App() {
     setSim((prev) => ({ ...prev, worldType }));
     setBorderTool("idle");
     setActiveTab("scope");
-    setCustomizeOpen(false);
-    setHeatOpen(false);
+    closeDrawers();
     setStatus(`Switched emulation scope to ${worldType === "global" ? "Global World" : worldType === "isolated" ? "Isolated Country / Region" : "Custom Habitat"}.`);
   };
 
@@ -132,9 +152,242 @@ export default function App() {
     setSelectedDomain(domainId);
   };
 
+  const closeDrawers = () => {
+    setCustomizeOpen(false);
+    setHeatOpen(false);
+    setResourcesOpen(false);
+    setResponseEditor(null);
+  };
+
   const jumpToDomain = (domainId: DomainId) => {
     setSelectedDomain(domainId);
+    setDomainFilter(domainId);
     setActiveTab("domains");
+  };
+
+  const jumpToScenario = (scenarioId: string) => {
+    const scenario = getScenario(scenarioId);
+    setActiveTab("domains");
+    setStatusFilter("all");
+    setDomainFilter("all");
+    if (scenario) setSelectedDomain(scenario.domainId);
+    window.setTimeout(() => {
+      document.getElementById(`scenario-${scenarioId}`)?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 40);
+  };
+
+  const openResources = () => {
+    closeDrawers();
+    setResourcesOpen(true);
+  };
+
+  const clampCostValue = (value: number) => {
+    if (!Number.isFinite(value)) return 0;
+    return Math.max(LIMITS.minResourceCost, Math.min(LIMITS.maxResourceCost, Math.round(value * 10) / 10));
+  };
+
+  const clampImpactValue = (value: number) => {
+    if (!Number.isFinite(value)) return 0;
+    return Math.max(LIMITS.minImpact, Math.min(LIMITS.maxImpact, Math.round(value * 10) / 10));
+  };
+
+  const clampCapacity = (value: number) => {
+    if (!Number.isFinite(value)) return 0;
+    return Math.max(
+      LIMITS.minResourceCapacity,
+      Math.min(LIMITS.maxResourceCapacity, Math.round(value * 10) / 10),
+    );
+  };
+
+  const handleSolveScenario = (scenarioId: string, responseId: string) => {
+    setSim((prev) => ({
+      ...prev,
+      scenarioProgress: {
+        ...prev.scenarioProgress,
+        [scenarioId]: { solved: true, responseId },
+      },
+    }));
+    const scenario = getScenario(scenarioId);
+    if (scenario) setSelectedDomain(scenario.domainId);
+    setStatus(`Marked “${scenario?.title ?? "scenario"}” solved. Resources and radars updated.`);
+  };
+
+  const handleUnsolveScenario = (scenarioId: string) => {
+    setSim((prev) => ({
+      ...prev,
+      scenarioProgress: {
+        ...prev.scenarioProgress,
+        [scenarioId]: {
+          solved: false,
+          responseId: prev.scenarioProgress[scenarioId]?.responseId ?? null,
+        },
+      },
+    }));
+    setStatus("Scenario cleared. Its resource cost returned to the pool.");
+  };
+
+  const handleSaveResponse = (scenarioId: string, response: ScenarioResponse) => {
+    const cost: ResourceCost = {
+      compute: clampCostValue(response.cost.compute),
+      power: clampCostValue(response.cost.power),
+      capital: clampCostValue(response.cost.capital),
+      talent: clampCostValue(response.cost.talent),
+    };
+    const impact = {
+      happiness: clampImpactValue(response.impact.happiness),
+      health: clampImpactValue(response.impact.health),
+      investment: clampImpactValue(response.impact.investment),
+    };
+    const label = sanitizeText(response.label, LIMITS.responseLabel);
+    const summary = sanitizeText(response.summary, LIMITS.responseSummary);
+
+    setSim((prev) => {
+      if (response.stance === "custom") {
+        const current = prev.customResponses[scenarioId] ?? [];
+        const nextCustom = current.some((item) => item.id === response.id)
+          ? current.map((item) =>
+              item.id === response.id ? { ...item, label, summary, cost, impact } : item,
+            )
+          : [...current, { ...response, label, summary, cost, impact, stance: "custom" as const }];
+        return {
+          ...prev,
+          customResponses: { ...prev.customResponses, [scenarioId]: nextCustom },
+        };
+      }
+      return {
+        ...prev,
+        responseOverrides: {
+          ...prev.responseOverrides,
+          [response.id]: { label, summary, cost, impact },
+        },
+      };
+    });
+  };
+
+  const handleResetResponse = (_scenarioId: string, responseId: string) => {
+    setSim((prev) => {
+      const next = { ...prev.responseOverrides };
+      delete next[responseId];
+      return { ...prev, responseOverrides: next };
+    });
+    setStatus("Response restored to its default cost and impact.");
+  };
+
+  const handleAddCustomResponse = (scenarioId: string) => {
+    const scenario = getScenario(scenarioId);
+    if (!scenario) return;
+    const existing = sim.customResponses[scenarioId] ?? [];
+    if (existing.length >= LIMITS.maxCustomResponses) {
+      setStatus(`You can add up to ${LIMITS.maxCustomResponses} custom responses per scenario.`);
+      return;
+    }
+    const balanced = scenario.responses[1];
+    const created: ScenarioResponse = {
+      id: `custom-${scenarioId}-${Date.now()}`,
+      label: "Custom response",
+      summary: "Operator-defined response with custom resource cost and radar impact.",
+      stance: "custom",
+      cost: { ...balanced.cost },
+      impact: { ...balanced.impact },
+    };
+    setSim((prev) => ({
+      ...prev,
+      customResponses: {
+        ...prev.customResponses,
+        [scenarioId]: [...(prev.customResponses[scenarioId] ?? []), created],
+      },
+    }));
+    closeDrawers();
+    setResponseEditor({ scenarioId, responseId: created.id });
+    setStatus("Custom response added. Tune its cost and impact, then select it to solve.");
+  };
+
+  const handleDeleteCustomResponse = (scenarioId: string, responseId: string) => {
+    setSim((prev) => {
+      const remaining = (prev.customResponses[scenarioId] ?? []).filter(
+        (item) => item.id !== responseId,
+      );
+      const progress = prev.scenarioProgress[scenarioId];
+      return {
+        ...prev,
+        customResponses: { ...prev.customResponses, [scenarioId]: remaining },
+        scenarioProgress: {
+          ...prev.scenarioProgress,
+          [scenarioId]:
+            progress?.responseId === responseId
+              ? { solved: false, responseId: null }
+              : progress ?? { solved: false, responseId: null },
+        },
+      };
+    });
+    setResponseEditor(null);
+    setStatus("Custom response removed.");
+  };
+
+  const updateActivePool = (updater: (pool: SimState["resourcePools"][WorldTypeId]) => SimState["resourcePools"][WorldTypeId]) => {
+    setSim((prev) => ({
+      ...prev,
+      resourcePools: {
+        ...prev.resourcePools,
+        [prev.worldType]: updater(prev.resourcePools[prev.worldType]),
+      },
+    }));
+  };
+
+  const handleCapacity = (resourceId: CoreResourceId, value: number) => {
+    updateActivePool((pool) => ({ ...pool, [resourceId]: clampCapacity(value) }));
+  };
+
+  const handleAddFuture = (resource: FutureResource) => {
+    const pool = sim.resourcePools[sim.worldType];
+    if (pool.future.length >= LIMITS.maxFutureResources) {
+      setStatus(`You can add up to ${LIMITS.maxFutureResources} future resources per scope.`);
+      return;
+    }
+    updateActivePool((current) => ({
+      ...current,
+      future: [
+        ...current.future,
+        {
+          ...resource,
+          name: sanitizeText(resource.name, LIMITS.resourceName).trim() || "Future resource",
+          unit: sanitizeText(resource.unit, LIMITS.resourceUnit),
+          capacity: clampCapacity(resource.capacity),
+        },
+      ],
+    }));
+    setStatus(`Added future resource “${resource.name}” to the ${sim.worldType} pool.`);
+  };
+
+  const handleUpdateFuture = (resource: FutureResource) => {
+    updateActivePool((pool) => ({
+      ...pool,
+      future: pool.future.map((item) =>
+        item.id === resource.id
+          ? {
+              ...resource,
+              name: sanitizeText(resource.name, LIMITS.resourceName),
+              unit: sanitizeText(resource.unit, LIMITS.resourceUnit),
+              capacity: clampCapacity(resource.capacity),
+            }
+          : item,
+      ),
+    }));
+  };
+
+  const handleRemoveFuture = (id: string) => {
+    updateActivePool((pool) => ({
+      ...pool,
+      future: pool.future.filter((item) => item.id !== id),
+    }));
+  };
+
+  const handleResetResources = () => {
+    updateActivePool(() => defaultResourcePool(sim.worldType));
+    setStatus("Resource pool restored to the defaults for this emulation scope.");
   };
 
   const handleSaveRendition = () => {
@@ -167,8 +420,9 @@ export default function App() {
     setBorderTool("idle");
     setDraftBorder([]);
     setActiveTab("scope");
-    setCustomizeOpen(false);
-    setHeatOpen(false);
+    setDomainFilter("all");
+    setStatusFilter("all");
+    closeDrawers();
     setStatus("Scenario controls restored to the beta defaults.");
   };
 
@@ -323,8 +577,9 @@ export default function App() {
     setBorderTool("idle");
     setDraftBorder([]);
     setActiveTab("scope");
-    setCustomizeOpen(false);
-    setHeatOpen(false);
+    setDomainFilter("all");
+    setStatusFilter("all");
+    closeDrawers();
     setStatus("Reset complete. Local renditions and session data were cleared.");
   };
 
@@ -352,18 +607,28 @@ export default function App() {
           <span className="telemetry-pill">
             <span className="status-light amber" /> HEAT // {sim.heat}%
           </span>
+          <span className="telemetry-pill">SOLVED // {solved}/15</span>
+          <span className={resources.depleted ? "telemetry-pill danger" : "telemetry-pill"}>
+            {resources.depleted ? "RESOURCES // DEPLETED" : "RESOURCES // LIVE"}
+          </span>
           <span className="telemetry-pill">LOCAL // ONLY</span>
         </div>
       </header>
 
       <main className="page">
+        <DepletionBanner
+          evaluation={resources}
+          onOpenResources={openResources}
+          onJumpToScenario={jumpToScenario}
+        />
+
         <ScopeSelector worldType={sim.worldType} onChange={handleWorldType} />
 
         <EmulationBar
           banner={banner}
           hint={hint}
           onCustomize={() => {
-            setHeatOpen(false);
+            closeDrawers();
             setCustomizeOpen(true);
           }}
         />
@@ -371,10 +636,17 @@ export default function App() {
         <KpiStrip
           scores={scores}
           heat={sim.heat}
+          strained={resources.depleted}
           onOpenHeat={() => {
-            setCustomizeOpen(false);
+            closeDrawers();
             setHeatOpen(true);
           }}
+        />
+
+        <ResourceMeter
+          evaluation={resources}
+          compact
+          onCustomize={openResources}
         />
 
         <section className="live-grid">
@@ -424,14 +696,16 @@ export default function App() {
             </p>
           </article>
 
-          <article className="panel radar-panel">
+          <article className={resources.depleted ? "panel radar-panel strained" : "panel radar-panel"}>
             <div className="panel-head">
               <p className="section-kicker">RADAR LOCK // 3-AXIS</p>
               <h2>Three-radar balance</h2>
               <p>
-                {baseline
-                  ? `Dashed line = baseline “${baseline.name}”`
-                  : "Save a rendition to pin a baseline"}
+                {resources.depleted
+                  ? "Resource strain is pulling the live radars down until solutions are retuned."
+                  : baseline
+                    ? `Dashed line = baseline “${baseline.name}”`
+                    : "Save a rendition to pin a baseline"}
               </p>
             </div>
             <RadarChart series={radarSeries} />
@@ -458,6 +732,8 @@ export default function App() {
           scores={scores}
           activeTab={activeTab}
           selectedDomain={selectedDomain}
+          domainFilter={domainFilter}
+          statusFilter={statusFilter}
           borderTool={borderTool}
           draftCount={draftBorder.length}
           renditionName={renditionName}
@@ -466,6 +742,17 @@ export default function App() {
           compareIds={compareIds}
           onTabChange={setActiveTab}
           onSelectDomain={handleSelectDomain}
+          onDomainFilter={setDomainFilter}
+          onStatusFilter={setStatusFilter}
+          onSolveScenario={handleSolveScenario}
+          onUnsolveScenario={handleUnsolveScenario}
+          onCustomizeResponse={(scenarioId, responseId) => {
+            closeDrawers();
+            setResponseEditor({ scenarioId, responseId });
+          }}
+          onAddCustomResponse={handleAddCustomResponse}
+          onCustomizeResources={openResources}
+          onJumpToScenario={jumpToScenario}
           onCompute={(computeId: ComputeId) => updateSim({ computeId })}
           onComputeAllocation={(computeAllocation) => updateSim({ computeAllocation })}
           onNetwork={(networkId: NetworkId) => updateSim({ networkId })}
@@ -499,8 +786,7 @@ export default function App() {
             setSim(cloneSimState(match.state));
             setDraftBorder([]);
             setBorderTool("idle");
-            setCustomizeOpen(false);
-            setHeatOpen(false);
+            closeDrawers();
             setStatus(`Loaded “${match.name}” into the live simulator.`);
           }}
           onDelete={(id) => {
@@ -572,6 +858,27 @@ export default function App() {
         heat={sim.heat}
         onHeat={(heat) => updateSim({ heat })}
         onClose={() => setHeatOpen(false)}
+      />
+
+      <ResourceDrawer
+        open={resourcesOpen}
+        sim={sim}
+        onClose={() => setResourcesOpen(false)}
+        onCapacity={handleCapacity}
+        onAddFuture={handleAddFuture}
+        onUpdateFuture={handleUpdateFuture}
+        onRemoveFuture={handleRemoveFuture}
+        onResetDefaults={handleResetResources}
+      />
+
+      <ResponseDrawer
+        open={responseEditor !== null}
+        sim={sim}
+        target={responseEditor}
+        onClose={() => setResponseEditor(null)}
+        onSaveResponse={handleSaveResponse}
+        onResetResponse={handleResetResponse}
+        onDeleteCustom={handleDeleteCustomResponse}
       />
     </div>
   );

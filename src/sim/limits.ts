@@ -11,6 +11,18 @@ export const LIMITS = {
   maxHeat: 100,
   minComputeAllocation: 0,
   maxComputeAllocation: 100,
+  resourceName: 40,
+  resourceUnit: 16,
+  responseLabel: 48,
+  responseSummary: 160,
+  maxFutureResources: 8,
+  maxCustomResponses: 4,
+  minResourceCapacity: 0,
+  maxResourceCapacity: 99999,
+  minResourceCost: 0,
+  maxResourceCost: 9999,
+  minImpact: -20,
+  maxImpact: 20,
 } as const;
 
 export const STORAGE_KEYS = {

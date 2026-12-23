@@ -10,6 +10,8 @@ A standalone, mobile-first world simulator. Remix today's resources across world
 - Watch the live holographic viewport immediately below that selector: a rotatable globe with sealable zones, a cartographic region map with preset or drawn borders, or a spaceship / silo / orbital cutaway with editable decks.
 - See refined 2030 human silhouettes moving through open regions and habitat decks.
 - Tune the world from a tabbed command deck with toggles, sliders, dropdowns, and telemetry tables.
+- Solve 15 domain scenarios. Each response drains a fixed Compute, Power, Capital, and Talent pool for the active scope, and moves Happiness, Health, and Investment. Filter by domain or solved status, customize response costs, and add future resources when the pool is tight.
+- If any resource is fully drained or over-allocated, the simulator flags that scenario solutions need adjustment.
 - Compare live radar scores against a pinned baseline rendition.
 - Save named renditions in this browser and compare them side by side.
 - Write a custom scenario twist and tag which radar it boosts.
