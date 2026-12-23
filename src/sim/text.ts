@@ -20,13 +20,24 @@ export function formatDelta(current: number, previous: number | null): string {
 }
 
 export function heatLabel(heat: number): string {
+  if (heat < 25) return "Hold Steady";
   if (heat < 40) return "Gentle Shift";
   if (heat < 75) return "Bold Remix";
   return "Full Clean-Slate Overhaul";
 }
 
-export function heatShortLabel(heat: number): string {
-  if (heat < 40) return "Incremental";
-  if (heat < 75) return "Bold Remix";
-  return "Full Clean Slate";
+export function heatAggressiveness(heat: number): string {
+  if (heat <= 0) return "0% · no forced redesign";
+  if (heat < 25) return `${heat}% · cautious, low-disruption`;
+  if (heat < 40) return `${heat}% · incremental civic change`;
+  if (heat < 75) return `${heat}% · assertive remix`;
+  if (heat < 90) return `${heat}% · high-aggression overhaul`;
+  return `${heat}% · maximum clean-slate force`;
+}
+
+export function computeAllocationLabel(allocation: number): string {
+  if (allocation < 25) return "Sparse civic share";
+  if (allocation < 50) return "Balanced municipal share";
+  if (allocation < 75) return "Priority public allocation";
+  return "Saturating civic allocation";
 }

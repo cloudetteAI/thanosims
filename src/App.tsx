@@ -1,22 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
-import { HeatSlider } from "./components/HeatSlider";
-import { MetricCards } from "./components/MetricCards";
-import { OptionCard } from "./components/OptionCard";
+import { CommandDeck, type CommandTabId } from "./components/CommandDeck";
+import { KpiStrip } from "./components/KpiStrip";
 import { RadarChart, type RadarSeries } from "./components/RadarChart";
-import { RenditionPanel } from "./components/RenditionPanel";
-import { RewriteLab } from "./components/RewriteLab";
-import { ScopeControls } from "./components/ScopeControls";
+import { ScopeSelector } from "./components/ScopeSelector";
 import { WorldCanvas, type BorderTool } from "./components/WorldCanvas";
-import {
-  COMPUTE_OPTIONS,
-  DOMAINS,
-  NETWORK_OPTIONS,
-  WORLD_TYPES,
-  getOption,
-} from "./data/catalog";
-import { cloneSimState, cycleDeckMode, DEFAULT_SIM_STATE } from "./sim/defaults";
+import { COMPUTE_OPTIONS, NETWORK_OPTIONS, getOption } from "./data/catalog";
+import { cloneSimState, DEFAULT_SIM_STATE } from "./sim/defaults";
 import { LIMITS } from "./sim/limits";
-import { computeScores, cultureChoiceLabel, worldLabel } from "./sim/scoring";
+import {
+  computeScores,
+  cultureChoiceLabel,
+  emulationBanner,
+  worldLabel,
+} from "./sim/scoring";
 import {
   clearAllLocalData,
   createRenditionId,
@@ -27,11 +23,12 @@ import {
   saveRenditions,
   saveSession,
 } from "./sim/storage";
-import { heatShortLabel, sanitizeText } from "./sim/text";
+import { sanitizeText } from "./sim/text";
 import type {
   BorderPoint,
   ComputeId,
   DeckId,
+  DeckMode,
   DomainId,
   GlobalZoneId,
   HabitatChassis,
@@ -50,15 +47,16 @@ export default function App() {
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [renditionName, setRenditionName] = useState("");
   const [selectedDomain, setSelectedDomain] = useState<DomainId | null>(null);
+  const [activeTab, setActiveTab] = useState<CommandTabId>("scope");
   const [borderTool, setBorderTool] = useState<BorderTool>("idle");
   const [draftBorder, setDraftBorder] = useState<BorderPoint[]>([]);
-  const [status, setStatus] = useState("Remix the world and watch the radars respond.");
+  const [status, setStatus] = useState("Select one emulation scope, then watch the radars respond.");
 
   const scores = useMemo(() => computeScores(sim), [sim]);
-  const selectedWorld = getOption(WORLD_TYPES, sim.worldType);
   const selectedCompute = getOption(COMPUTE_OPTIONS, sim.computeId);
   const selectedNetwork = getOption(NETWORK_OPTIONS, sim.networkId);
   const baseline = renditions.find((item) => item.id === baselineId) ?? renditions[0] ?? null;
+  const banner = emulationBanner(sim);
 
   useEffect(() => {
     saveSession(sim);
@@ -102,6 +100,13 @@ export default function App() {
     setSim((prev) => ({ ...prev, ...patch }));
   };
 
+  const handleWorldType = (worldType: WorldTypeId) => {
+    setSim((prev) => ({ ...prev, worldType }));
+    setBorderTool("idle");
+    setActiveTab("scope");
+    setStatus(`Switched emulation scope to ${worldType === "global" ? "Global World" : worldType === "isolated" ? "Isolated Country / Region" : "Custom Habitat"}.`);
+  };
+
   const handleSelectDomain = (domainId: DomainId, optionId: string) => {
     setSim((prev) => ({
       ...prev,
@@ -112,10 +117,7 @@ export default function App() {
 
   const jumpToDomain = (domainId: DomainId) => {
     setSelectedDomain(domainId);
-    document.getElementById(`domain-${domainId}`)?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
+    setActiveTab("domains");
   };
 
   const handleSaveRendition = () => {
@@ -138,6 +140,7 @@ export default function App() {
     setRenditions((prev) => [...prev, snapshot]);
     if (!baselineId) setBaselineId(snapshot.id);
     setRenditionName("");
+    setActiveTab("telemetry");
     setStatus(`Saved “${name}” locally in this browser.`);
   };
 
@@ -146,6 +149,7 @@ export default function App() {
     setSelectedDomain(null);
     setBorderTool("idle");
     setDraftBorder([]);
+    setActiveTab("scope");
     setStatus("Scenario controls restored to the beta defaults.");
   };
 
@@ -158,8 +162,33 @@ export default function App() {
     });
   };
 
+  const setZoneOpen = (zoneId: GlobalZoneId, open: boolean) => {
+    setSim((prev) => {
+      const currentlyClosed = prev.closedZones.includes(zoneId);
+      if (open && currentlyClosed) {
+        return { ...prev, closedZones: prev.closedZones.filter((id) => id !== zoneId) };
+      }
+      if (!open && !currentlyClosed) {
+        return { ...prev, closedZones: [...prev.closedZones, zoneId] };
+      }
+      return prev;
+    });
+  };
+
   const cycleDeck = (deckId: DeckId) => {
-    setSim((prev) => ({ ...prev, deckModes: cycleDeckMode(prev, deckId) }));
+    setSim((prev) => {
+      const current = prev.deckModes[deckId];
+      const next: DeckMode =
+        current === "active" ? "expanded" : current === "expanded" ? "sealed" : "active";
+      return { ...prev, deckModes: { ...prev.deckModes, [deckId]: next } };
+    });
+  };
+
+  const setDeckMode = (deckId: DeckId, mode: DeckMode) => {
+    setSim((prev) => ({
+      ...prev,
+      deckModes: { ...prev.deckModes, [deckId]: mode },
+    }));
   };
 
   const addBorderPoint = (point: BorderPoint) => {
@@ -208,6 +237,7 @@ export default function App() {
     setSelectedDomain(null);
     setBorderTool("idle");
     setDraftBorder([]);
+    setActiveTab("scope");
     setStatus("Reset complete. Local renditions and session data were cleared.");
   };
 
@@ -235,41 +265,24 @@ export default function App() {
           <span className="telemetry-pill">
             <span className="status-light amber" /> HEAT // {sim.heat}%
           </span>
-          <span className="telemetry-pill">RADAR LOCK</span>
-          <span className="telemetry-pill">LIFE SIGNS // LIVE</span>
           <span className="telemetry-pill">LOCAL // ONLY</span>
         </div>
       </header>
 
       <main className="page">
-        <section className="hero-copy">
-          <p>
-            Reallocate today&apos;s real resources to optimize human efficiency and raise
-            happiness across the board. Toggle world type, remix compute and networking,
-            throttle decision heat, and solve six world domains.
-          </p>
-          <p className="status-line" role="status">
-            {status}
-          </p>
-        </section>
+        <ScopeSelector worldType={sim.worldType} onChange={handleWorldType} />
 
-        <MetricCards
-          scores={scores}
-          baseline={baseline?.scores ?? null}
-          heat={sim.heat}
-          heatDetail={heatShortLabel(sim.heat)}
-        />
+        <div className="emulation-banner" role="status" aria-live="polite">
+          {banner}
+        </div>
+
+        <KpiStrip scores={scores} heat={sim.heat} />
 
         <section className="live-grid">
-          <article className="panel">
-            <div className="panel-head">
+          <article className="panel viewport-panel">
+            <div className="panel-head compact-head">
               <p className="section-kicker">HOLO TABLE // LIVE</p>
               <h2>World emulation view</h2>
-              <p>
-                {sim.worldType === "custom"
-                  ? `Active habitat: ${sim.customWorldDesc || "Custom closed-loop world"}`
-                  : `Active scope: ${selectedWorld.label} — ${selectedWorld.summary}`}
-              </p>
             </div>
             <WorldCanvas
               state={{
@@ -285,6 +298,8 @@ export default function App() {
                 regionPreset: sim.regionPreset,
                 customBorder: sim.customBorder,
                 borderClosed: sim.borderClosed,
+                showDistricts: sim.showDistricts,
+                showMapOverlay: sim.showMapOverlay,
                 habitatChassis: sim.habitatChassis,
                 deckModes: sim.deckModes,
                 habitatPopulation: sim.habitatPopulation,
@@ -296,30 +311,16 @@ export default function App() {
               onCycleDeck={cycleDeck}
               onAddBorderPoint={addBorderPoint}
             />
-            <ScopeControls
-              sim={sim}
-              borderTool={borderTool}
-              draftCount={draftBorder.length}
-              onToggleZone={toggleZone}
-              onRegionPreset={(preset: RegionPresetId) => {
-                setSim((prev) => ({ ...prev, regionPreset: preset }));
-                setBorderTool("idle");
-              }}
-              onBorderTool={setBorderTool}
-              onCloseBorder={closeBorder}
-              onClearBorder={clearBorder}
-              onChassis={(chassis: HabitatChassis) => updateSim({ habitatChassis: chassis })}
-              onCycleDeck={cycleDeck}
-              onHabitatLabel={(customWorldDesc) => updateSim({ customWorldDesc })}
-              onPopulation={(habitatPopulation) => updateSim({ habitatPopulation })}
-            />
             <p className="help-text">
               {sim.worldType === "global"
                 ? "Drag the globe to rotate. Tap a zone to seal or reopen it."
                 : sim.worldType === "isolated"
-                  ? "Tap a district node to jump to that domain, or draw a custom border."
+                  ? "Tap a district node to open that domain, or draw a custom border from Scope & Boundaries."
                   : "Tap a deck to cycle Active, Expanded, and Sealed. People move through open compartments."}{" "}
               Compute hub: {selectedCompute.label}. Network: {selectedNetwork.label}.
+            </p>
+            <p className="status-line" role="status">
+              {status}
             </p>
           </article>
 
@@ -352,140 +353,42 @@ export default function App() {
           </article>
         </section>
 
-        <section className="panel" id="base-sim">
-          <div className="section-head">
-            <p className="eyebrow">1. Base Sim World & Component Remix</p>
-            <h2>Choose the world, then remix the stack</h2>
-            <p className="section-copy">
-              Pick the world boundary, throttle how aggressive the clean-slate changes are,
-              and remix compute plus networking instead of assuming today&apos;s defaults.
-            </p>
-          </div>
-
-          <h3>What kind of world are you emulating?</h3>
-          <div className="option-grid">
-            {WORLD_TYPES.map((option) => (
-              <OptionCard
-                key={option.id}
-                option={option}
-                selected={sim.worldType === option.id}
-                onSelect={() => updateSim({ worldType: option.id as WorldTypeId })}
-              />
-            ))}
-          </div>
-
-          <p className="help-text">
-            Scope editing lives on the holographic viewport above: seal globe zones, draw a
-            regional border, or retask habitat decks.
-          </p>
-
-          <HeatSlider heat={sim.heat} onChange={(heat) => updateSim({ heat })} />
-
-          <h3>Compute chips — remix how silicon is allocated in this world</h3>
-          <div className="option-grid">
-            {COMPUTE_OPTIONS.map((option) => (
-              <OptionCard
-                key={option.id}
-                option={option}
-                selected={sim.computeId === option.id}
-                onSelect={() => updateSim({ computeId: option.id as ComputeId })}
-              />
-            ))}
-          </div>
-
-          <h3>Networking requirements — decide what connectivity this world actually needs</h3>
-          <div className="option-grid">
-            {NETWORK_OPTIONS.map((option) => (
-              <OptionCard
-                key={option.id}
-                option={option}
-                selected={sim.networkId === option.id}
-                onSelect={() => updateSim({ networkId: option.id as NetworkId })}
-              />
-            ))}
-          </div>
-        </section>
-
-        <section className="panel" id="domains">
-          <div className="section-head">
-            <p className="eyebrow">2. Six World Domains</p>
-            <h2>Solve how the world actually works</h2>
-            <p className="section-copy">
-              Pick one option in each domain. Every choice feeds Happiness, Health, and
-              Investment, and the city canvas updates to match.
-            </p>
-          </div>
-
-          {DOMAINS.map((domain) => {
-            const currentId = sim.domainSelections[domain.id];
-            return (
-              <div
-                key={domain.id}
-                id={`domain-${domain.id}`}
-                className={
-                  selectedDomain === domain.id ? "domain-block highlighted" : "domain-block"
-                }
-              >
-                <div>
-                  <h3>{domain.name}</h3>
-                  <p className="section-copy">{domain.prompt}</p>
-                </div>
-                <div className="option-grid">
-                  {domain.options.map((option) => (
-                    <OptionCard
-                      key={option.id}
-                      option={option}
-                      selected={currentId === option.id}
-                      onSelect={() => handleSelectDomain(domain.id, option.id)}
-                    />
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </section>
-
-        <RewriteLab
-          customTwist={sim.customTwist}
-          twistBoost={sim.twistBoost}
-          onTwistChange={(customTwist) => updateSim({ customTwist })}
-          onBoostChange={(twistBoost: RadarKey) => updateSim({ twistBoost })}
-        />
-
-        <section className="panel">
-          <div className="section-head">
-            <p className="eyebrow">Domain contribution</p>
-            <h2>Which choices are pulling the most weight</h2>
-          </div>
-          <div className="contrib-list">
-            {DOMAINS.map((domain) => {
-              const option = getOption(domain.options, sim.domainSelections[domain.id]);
-              const total =
-                option.impact.happiness + option.impact.health + option.impact.investment;
-              return (
-                <div key={domain.id} className="contrib-row">
-                  <div>
-                    <strong>{domain.name}</strong>
-                    <p>{option.label}</p>
-                  </div>
-                  <progress max={30} value={total}>
-                    {total} pts
-                  </progress>
-                  <span>{total} pts</span>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        <RenditionPanel
+        <CommandDeck
+          sim={sim}
+          scores={scores}
+          activeTab={activeTab}
+          selectedDomain={selectedDomain}
+          borderTool={borderTool}
+          draftCount={draftBorder.length}
           renditionName={renditionName}
           renditions={renditions}
           baselineId={baseline?.id ?? null}
           compareIds={compareIds}
-          currentScores={scores}
-          currentHeat={sim.heat}
-          currentCulture={cultureChoiceLabel(sim)}
+          onTabChange={setActiveTab}
+          onSelectDomain={handleSelectDomain}
+          onCompute={(computeId: ComputeId) => updateSim({ computeId })}
+          onComputeAllocation={(computeAllocation) => updateSim({ computeAllocation })}
+          onNetwork={(networkId: NetworkId) => updateSim({ networkId })}
+          onHeat={(heat) => updateSim({ heat })}
+          onInfra={(key, value) =>
+            setSim((prev) => ({ ...prev, infra: { ...prev.infra, [key]: value } }))
+          }
+          onTwistChange={(customTwist) => updateSim({ customTwist })}
+          onBoostChange={(twistBoost: RadarKey) => updateSim({ twistBoost })}
+          onSetZoneOpen={setZoneOpen}
+          onRegionPreset={(preset: RegionPresetId) => {
+            setSim((prev) => ({ ...prev, regionPreset: preset }));
+            setBorderTool("idle");
+          }}
+          onBorderTool={setBorderTool}
+          onCloseBorder={closeBorder}
+          onClearBorder={clearBorder}
+          onShowDistricts={(showDistricts) => updateSim({ showDistricts })}
+          onShowMapOverlay={(showMapOverlay) => updateSim({ showMapOverlay })}
+          onChassis={(chassis: HabitatChassis) => updateSim({ habitatChassis: chassis })}
+          onSetDeckMode={setDeckMode}
+          onHabitatLabel={(customWorldDesc) => updateSim({ customWorldDesc })}
+          onPopulation={(habitatPopulation) => updateSim({ habitatPopulation })}
           onNameChange={setRenditionName}
           onSave={handleSaveRendition}
           onLoad={(id) => {

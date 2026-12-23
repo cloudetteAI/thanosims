@@ -1,4 +1,4 @@
-import type { DeckModes, SimState } from "../types";
+import type { DeckModes, InfraToggles, SimState } from "../types";
 
 export const DEFAULT_DECK_MODES: DeckModes = {
   bridge: "active",
@@ -9,11 +9,18 @@ export const DEFAULT_DECK_MODES: DeckModes = {
   power: "active",
 };
 
+export const DEFAULT_INFRA: InfraToggles = {
+  renewableBaseload: true,
+  edgeAutonomy: true,
+  privacyEnclaves: true,
+};
+
 export const DEFAULT_SIM_STATE: SimState = {
   worldType: "custom",
   customWorldDesc: "Orbital Silo Alpha — 50,000 residents on reclaimed compute",
   heat: 65,
   computeId: "remixed",
+  computeAllocation: 60,
   networkId: "mesh",
   domainSelections: {
     power: "thermal-reuse",
@@ -30,9 +37,12 @@ export const DEFAULT_SIM_STATE: SimState = {
   regionPreset: "united-states",
   customBorder: [],
   borderClosed: false,
+  showDistricts: true,
+  showMapOverlay: true,
   habitatChassis: "spaceship",
   deckModes: { ...DEFAULT_DECK_MODES },
   habitatPopulation: 50000,
+  infra: { ...DEFAULT_INFRA },
 };
 
 export function cloneSimState(state: SimState): SimState {
@@ -42,18 +52,7 @@ export function cloneSimState(state: SimState): SimState {
     closedZones: [...state.closedZones],
     customBorder: state.customBorder.map((point) => ({ ...point })),
     deckModes: { ...state.deckModes },
+    infra: { ...state.infra },
   };
 }
 
-export function nextDeckMode(mode: DeckModes[keyof DeckModes]): DeckModes[keyof DeckModes] {
-  if (mode === "active") return "expanded";
-  if (mode === "expanded") return "sealed";
-  return "active";
-}
-
-export function cycleDeckMode(state: SimState, deckId: keyof DeckModes): DeckModes {
-  return {
-    ...state.deckModes,
-    [deckId]: nextDeckMode(state.deckModes[deckId]),
-  };
-}

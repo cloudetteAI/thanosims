@@ -62,11 +62,18 @@ export type BorderPoint = {
 export type DomainSelections = Record<DomainId, string>;
 export type DeckModes = Record<DeckId, DeckMode>;
 
+export type InfraToggles = {
+  renewableBaseload: boolean;
+  edgeAutonomy: boolean;
+  privacyEnclaves: boolean;
+};
+
 export type SimState = {
   worldType: WorldTypeId;
   customWorldDesc: string;
   heat: number;
   computeId: ComputeId;
+  computeAllocation: number;
   networkId: NetworkId;
   domainSelections: DomainSelections;
   customTwist: string;
@@ -75,9 +82,12 @@ export type SimState = {
   regionPreset: RegionPresetId;
   customBorder: BorderPoint[];
   borderClosed: boolean;
+  showDistricts: boolean;
+  showMapOverlay: boolean;
   habitatChassis: HabitatChassis;
   deckModes: DeckModes;
   habitatPopulation: number;
+  infra: InfraToggles;
 };
 
 export type RenditionSnapshot = {

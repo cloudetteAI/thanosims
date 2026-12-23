@@ -4,8 +4,10 @@ A standalone, mobile-first world simulator. Remix today's resources across world
 
 ## What you can do
 
-- Watch the holographic viewport change with world type: a rotatable globe with sealable zones, a cartographic region map with preset or drawn borders, or a spaceship / silo / orbital cutaway with editable decks.
+- Choose exactly one emulation scope up front: Global (The World), Isolated Country / Region, or Custom / Isolated Use Case.
+- Watch the live holographic viewport immediately below that selector: a rotatable globe with sealable zones, a cartographic region map with preset or drawn borders, or a spaceship / silo / orbital cutaway with editable decks.
 - See refined 2030 human silhouettes moving through open regions and habitat decks.
+- Tune the world from a tabbed command deck with toggles, sliders, dropdowns, and telemetry tables.
 - Compare live radar scores against a pinned baseline rendition.
 - Save named renditions in this browser and compare them side by side.
 - Write a custom scenario twist and tag which radar it boosts.

@@ -1,6 +1,7 @@
 import {
   COMPUTE_OPTIONS,
   DOMAINS,
+  HABITAT_CHASSIS,
   HABITAT_DECKS,
   NETWORK_OPTIONS,
   REGION_PRESETS,
@@ -32,7 +33,7 @@ export function computeScores(state: SimState): RadarScores {
   const selectedWorld = getOption(WORLD_TYPES, state.worldType);
   const selectedCompute = getOption(COMPUTE_OPTIONS, state.computeId);
   const selectedNetwork = getOption(NETWORK_OPTIONS, state.networkId);
-  const heatFactor = 0.75 + (state.heat / 100) * 0.5;
+  const heatFactorValue = heatFactor(state.heat);
   // Domain impacts are 1–10 weights. Scale them so default mixes land in a
   // readable band instead of saturating the 15–99 radar clamp.
   const domainScale = 0.68;
@@ -58,9 +59,9 @@ export function computeScores(state: SimState): RadarScores {
       domain.options,
       state.domainSelections[domain.id] ?? domain.options[0].id,
     );
-    happiness += choice.impact.happiness * heatFactor * domainScale;
-    health += choice.impact.health * heatFactor * domainScale;
-    investment += choice.impact.investment * heatFactor * domainScale;
+    happiness += choice.impact.happiness * heatFactorValue * domainScale;
+    health += choice.impact.health * heatFactorValue * domainScale;
+    investment += choice.impact.investment * heatFactorValue * domainScale;
   }
 
   if (
@@ -116,6 +117,29 @@ export function computeScores(state: SimState): RadarScores {
     }
   }
 
+  const allocationDelta = (state.computeAllocation - 50) / 10;
+  investment += allocationDelta * 0.9;
+  health += allocationDelta * 0.35;
+  if (state.computeAllocation >= 85) {
+    happiness -= 1.5;
+  }
+
+  if (state.infra.renewableBaseload) {
+    health += 2.2;
+    investment += 1.1;
+  } else {
+    health -= 1.4;
+  }
+  if (state.infra.edgeAutonomy) {
+    happiness += 1.6;
+    health += 1.1;
+  }
+  if (state.infra.privacyEnclaves) {
+    happiness += 1.4;
+    health += 0.8;
+    investment -= 0.7;
+  }
+
   if (state.worldType === "custom") {
     if (state.habitatChassis === "silo") {
       happiness -= 1;
@@ -159,19 +183,229 @@ export function scoreTone(score: number): ScoreTone {
   return "neutral";
 }
 
+export function regionLabel(state: SimState): string {
+  if (state.regionPreset === "custom-drawn") return "Custom border";
+  return REGION_PRESETS.find((preset) => preset.id === state.regionPreset)?.label ?? "Isolated";
+}
+
+export function habitatChassisLabel(state: SimState): string {
+  return HABITAT_CHASSIS.find((item) => item.id === state.habitatChassis)?.label ?? "Habitat";
+}
+
 export function worldLabel(state: SimState): string {
   if (state.worldType === "custom" && state.customWorldDesc.trim()) {
-    return state.customWorldDesc.trim().slice(0, 34);
+    return state.customWorldDesc.trim().slice(0, 64);
   }
   if (state.worldType === "isolated") {
-    if (state.regionPreset === "custom-drawn") return "Custom border";
-    return REGION_PRESETS.find((preset) => preset.id === state.regionPreset)?.label ?? "Isolated";
+    return regionLabel(state);
   }
   if (state.worldType === "global") {
     const open = 6 - state.closedZones.length;
     return `Global · ${open} zones open`;
   }
   return getOption(WORLD_TYPES, state.worldType).label;
+}
+
+export function emulationBanner(state: SimState): string {
+  if (state.worldType === "global") {
+    return "ACTIVE EMULATION: GLOBAL WORLD";
+  }
+  if (state.worldType === "isolated") {
+    return `ACTIVE EMULATION: ISOLATED COUNTRY — ${regionLabel(state).toUpperCase()}`;
+  }
+  const chassis = habitatChassisLabel(state).toUpperCase();
+  const habitat = state.customWorldDesc.trim();
+  if (!habitat) {
+    return `ACTIVE EMULATION: CUSTOM HABITAT — ${chassis}`;
+  }
+  const shortName = habitat.split("—")[0]?.trim() || habitat;
+  return `ACTIVE EMULATION: CUSTOM HABITAT — ${shortName.toUpperCase()} · ${chassis}`;
+}
+
+export function heatFactor(heat: number): number {
+  return 0.75 + (heat / 100) * 0.5;
+}
+
+export type TelemetryRow = {
+  id: string;
+  system: string;
+  policy: string;
+  heatMultiplier: string;
+  happiness: number;
+  health: number;
+  investment: number;
+};
+
+function roundDelta(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+export function telemetryRows(state: SimState): TelemetryRow[] {
+  const factor = heatFactor(state.heat);
+  const domainScale = 0.68;
+  const world = getOption(WORLD_TYPES, state.worldType);
+  const compute = getOption(COMPUTE_OPTIONS, state.computeId);
+  const network = getOption(NETWORK_OPTIONS, state.networkId);
+  const rows: TelemetryRow[] = [
+    {
+      id: "scope",
+      system: "Emulation scope",
+      policy: world.label,
+      heatMultiplier: "1.00×",
+      happiness: world.impact.happiness,
+      health: world.impact.health,
+      investment: world.impact.investment,
+    },
+    {
+      id: "compute",
+      system: "Chip architecture",
+      policy: compute.label,
+      heatMultiplier: "1.00×",
+      happiness: compute.impact.happiness,
+      health: compute.impact.health,
+      investment: compute.impact.investment,
+    },
+    {
+      id: "allocation",
+      system: "Compute allocation",
+      policy: `${state.computeAllocation}% civic share`,
+      heatMultiplier: "1.00×",
+      happiness: state.computeAllocation >= 85 ? -1.5 : 0,
+      health: roundDelta(((state.computeAllocation - 50) / 10) * 0.35),
+      investment: roundDelta(((state.computeAllocation - 50) / 10) * 0.9),
+    },
+    {
+      id: "network",
+      system: "Networking topology",
+      policy: network.label,
+      heatMultiplier: "1.00×",
+      happiness: network.impact.happiness,
+      health: network.impact.health,
+      investment: network.impact.investment,
+    },
+    {
+      id: "heat",
+      system: "Decision heat",
+      policy: `${state.heat}% throttle`,
+      heatMultiplier: `${factor.toFixed(2)}×`,
+      happiness: state.heat >= 80 ? 3 : 0,
+      health: 0,
+      investment: state.heat >= 80 ? -4 : 0,
+    },
+    {
+      id: "renewable",
+      system: "Renewable baseload",
+      policy: state.infra.renewableBaseload ? "Online" : "Offline",
+      heatMultiplier: "1.00×",
+      happiness: 0,
+      health: state.infra.renewableBaseload ? 2.2 : -1.4,
+      investment: state.infra.renewableBaseload ? 1.1 : 0,
+    },
+    {
+      id: "edge",
+      system: "Edge autonomy",
+      policy: state.infra.edgeAutonomy ? "Enabled" : "Disabled",
+      heatMultiplier: "1.00×",
+      happiness: state.infra.edgeAutonomy ? 1.6 : 0,
+      health: state.infra.edgeAutonomy ? 1.1 : 0,
+      investment: 0,
+    },
+    {
+      id: "privacy",
+      system: "Privacy enclaves",
+      policy: state.infra.privacyEnclaves ? "Sealed" : "Open fabric",
+      heatMultiplier: "1.00×",
+      happiness: state.infra.privacyEnclaves ? 1.4 : 0,
+      health: state.infra.privacyEnclaves ? 0.8 : 0,
+      investment: state.infra.privacyEnclaves ? -0.7 : 0,
+    },
+  ];
+
+  for (const domain of DOMAINS) {
+    const choice = getOption(
+      domain.options,
+      state.domainSelections[domain.id] ?? domain.options[0].id,
+    );
+    rows.push({
+      id: domain.id,
+      system: domain.name,
+      policy: choice.label,
+      heatMultiplier: `${factor.toFixed(2)}×`,
+      happiness: roundDelta(choice.impact.happiness * factor * domainScale),
+      health: roundDelta(choice.impact.health * factor * domainScale),
+      investment: roundDelta(choice.impact.investment * factor * domainScale),
+    });
+  }
+
+  if (state.customTwist.trim().length > 0) {
+    rows.push({
+      id: "twist",
+      system: "Youth / scenario rewrite",
+      policy: state.customTwist.trim().slice(0, 48),
+      heatMultiplier: "1.00×",
+      happiness: state.twistBoost === "happiness" ? 5 : 0,
+      health: state.twistBoost === "health" ? 5 : 0,
+      investment: state.twistBoost === "investment" ? 5 : 0,
+    });
+  }
+
+  if (state.worldType === "global") {
+    const closed = state.closedZones.length;
+    rows.push({
+      id: "zones",
+      system: "World zones",
+      policy: `${6 - closed} open · ${closed} sealed`,
+      heatMultiplier: "1.00×",
+      happiness: roundDelta(-(closed * 2.4) - (closed >= 4 ? 3 : 0)),
+      health: roundDelta(-(closed * 1.8) - (closed >= 4 ? 2 : 0)),
+      investment: roundDelta(-(closed * 3.1) - (closed >= 4 ? 4 : 0)),
+    });
+  }
+
+  if (state.worldType === "isolated") {
+    rows.push({
+      id: "region",
+      system: "Regional boundary",
+      policy: regionLabel(state),
+      heatMultiplier: "1.00×",
+      happiness:
+        state.regionPreset === "nordic-bloc" ||
+        state.regionPreset === "european-union" ||
+        (state.regionPreset === "custom-drawn" && state.borderClosed)
+          ? 1
+          : 0,
+      health:
+        state.regionPreset === "nordic-bloc"
+          ? 2
+          : state.regionPreset === "japan" || state.regionPreset === "island-nation"
+            ? 1
+            : 0,
+      investment:
+        state.regionPreset === "japan" ||
+        state.regionPreset === "european-union" ||
+        state.regionPreset === "custom-corridor" ||
+        (state.regionPreset === "custom-drawn" && state.borderClosed)
+          ? 1
+          : state.regionPreset === "island-nation"
+            ? -1
+            : 0,
+    });
+  }
+
+  if (state.worldType === "custom") {
+    rows.push({
+      id: "chassis",
+      system: "Habitat chassis",
+      policy: `${habitatChassisLabel(state)} · ${state.habitatPopulation.toLocaleString("en-US")} residents`,
+      heatMultiplier: "1.00×",
+      happiness: state.habitatChassis === "silo" ? -1 : 0,
+      health:
+        state.habitatChassis === "silo" ? 1 : state.habitatChassis === "orbital" ? -1 : 0,
+      investment: state.habitatChassis === "orbital" ? 2 : 0,
+    });
+  }
+
+  return rows;
 }
 
 export function cultureChoiceLabel(state: SimState): string {
