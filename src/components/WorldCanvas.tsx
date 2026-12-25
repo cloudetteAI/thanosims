@@ -13,7 +13,19 @@ import type { BorderPoint, DeckId, DomainId, GlobalZoneId } from "../types";
 export type BorderTool = "idle" | "vertex" | "freehand";
 
 type WorldCanvasProps = {
-  state: Omit<WorldDrawState, "hoverDomain" | "hoverDeck" | "globeSpin" | "draftBorder">;
+  state: Omit<
+    WorldDrawState,
+    | "hoverDomain"
+    | "hoverDeck"
+    | "globeSpin"
+    | "draftBorder"
+    | "solvedCount"
+    | "stability"
+    | "strained"
+    | "crisis"
+    | "thriving"
+  > &
+    Partial<Pick<WorldDrawState, "solvedCount" | "stability" | "strained" | "crisis" | "thriving">>;
   draftBorder: BorderPoint[];
   borderTool: BorderTool;
   onSelectDomain: (domainId: DomainId) => void;
@@ -95,6 +107,11 @@ export function WorldCanvas({
         hoverDeck: hoverDeckRef.current,
         globeSpin: spinRef.current,
         draftBorder: draftRef.current,
+        solvedCount: stateRef.current.solvedCount ?? 0,
+        stability: stateRef.current.stability ?? 70,
+        strained: stateRef.current.strained ?? false,
+        crisis: stateRef.current.crisis ?? false,
+        thriving: stateRef.current.thriving ?? false,
       });
       animId = window.requestAnimationFrame(draw);
     };

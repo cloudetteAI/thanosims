@@ -1,6 +1,7 @@
 import { HABITAT_DECKS } from "../data/catalog";
 import type { DeckId, HabitatChassis } from "../types";
 import { drawBackdrop, drawScopeHud } from "./canvasChrome";
+import { drawViewportStrain, thrivingGlow } from "./viewportFx";
 import { drawCitizens, lifeFactor, makeCitizen, type CitizenSpec } from "./citizens";
 import type { WorldDrawState, WorldHit } from "./worldTypes";
 
@@ -139,7 +140,7 @@ export function drawHabitat(
   const decks = deckLayout(state.habitatChassis, width, height);
   const hits: WorldHit[] = [];
   const people: CitizenSpec[] = [];
-  const vitality = lifeFactor(state.scores.happiness, state.scores.health);
+  const vitality = lifeFactor(state.scores.happiness, state.scores.health) * (state.crisis ? 0.45 : state.strained ? 0.7 : 1);
 
   decks.forEach((deck, index) => {
     const mode = state.deckModes[deck.id];
@@ -150,7 +151,7 @@ export function drawHabitat(
       : mode === "expanded"
         ? "rgba(0, 229, 255, 0.16)"
         : "rgba(8, 28, 48, 0.78)";
-    ctx.strokeStyle = sealed ? "#fb7185" : selected ? "#eef7ff" : "#7dd3fc";
+    ctx.strokeStyle = sealed ? "#fb7185" : selected ? "#eef7ff" : thrivingGlow(state);
     ctx.lineWidth = sealed || selected ? 2 : 1.2;
     ctx.beginPath();
     ctx.rect(deck.x, deck.y, deck.w, deck.h);
@@ -204,10 +205,11 @@ export function drawHabitat(
 
   const chassisLabel =
     state.habitatChassis === "silo"
-      ? "HOLO // SUBTERRANEAN SILO"
+      ? "HOLO // LUNAR SILO"
       : state.habitatChassis === "orbital"
         ? "HOLO // ORBITAL STATION"
-        : "HOLO // SPACESHIP CUTAWAY";
+        : "HOLO // ARCOLOGY CUTAWAY";
+  drawViewportStrain(ctx, width, height, frame, state);
   drawScopeHud(
     ctx,
     width,
@@ -217,6 +219,12 @@ export function drawHabitat(
     state.habitatPopulation,
     frame,
     state.heat,
+    {
+      solvedCount: state.solvedCount,
+      stability: state.stability,
+      strained: state.strained,
+      crisis: state.crisis,
+    },
   );
   return hits;
 }

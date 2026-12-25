@@ -1,7 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CharterSetup } from "./components/CharterSetup";
+import { CharterReport } from "./components/CharterReport";
+import { ChroniclePanel } from "./components/ChroniclePanel";
 import { CommandDeck, type CommandTabId } from "./components/CommandDeck";
+import { CrisisBanner } from "./components/CrisisBanner";
 import { CustomizeDrawer } from "./components/CustomizeDrawer";
 import { DepletionBanner } from "./components/DepletionBanner";
+import { DispatchModal } from "./components/DispatchModal";
 import { EmulationBar } from "./components/EmulationBar";
 import { HeatDrawer } from "./components/HeatDrawer";
 import { KpiStrip } from "./components/KpiStrip";
@@ -11,6 +16,7 @@ import { ResourceMeter } from "./components/ResourceMeter";
 import { ResponseDrawer, type ResponseEditorTarget } from "./components/ResponseDrawer";
 import type { ScenarioStatusFilter } from "./components/ScenarioBoard";
 import { ScopeSelector } from "./components/ScopeSelector";
+import { TimeHud } from "./components/TimeHud";
 import { WorldCanvas, type BorderTool } from "./components/WorldCanvas";
 import {
   COMPUTE_OPTIONS,
@@ -22,6 +28,21 @@ import {
 } from "./data/catalog";
 import { getScenario } from "./data/scenarios";
 import { cloneSimState, DEFAULT_SIM_STATE } from "./sim/defaults";
+import {
+  advanceQuarter,
+  appendChronicle,
+  chronicleEntry,
+  crisisActive,
+  defaultGameState,
+  launchGame,
+  liveScores,
+  PLAY_CADENCE_MS,
+  refreshGameReadouts,
+  resetToSetup,
+  resolveDispatch,
+  shouldOpenReport,
+} from "./sim/game";
+import { canAdvanceSetup, emptySetupDraft, type SetupDraft } from "./sim/setup";
 import { LIMITS } from "./sim/limits";
 import {
   defaultResourcePool,
@@ -29,7 +50,6 @@ import {
   solvedCount,
 } from "./sim/resources";
 import {
-  computeScores,
   cultureChoiceLabel,
   customizationHint,
   emulationBanner,
@@ -37,11 +57,14 @@ import {
 } from "./sim/scoring";
 import {
   clearAllLocalData,
+  clearGame,
   createRenditionId,
   loadBaselineId,
+  loadGame,
   loadRenditions,
   loadSession,
   saveBaselineId,
+  saveGame,
   saveRenditions,
   saveSession,
 } from "./sim/storage";
@@ -54,6 +77,7 @@ import type {
   DeckMode,
   DomainId,
   FutureResource,
+  GameState,
   GlobalZoneId,
   HabitatChassis,
   NetworkId,
@@ -68,7 +92,11 @@ import type {
 import type { CoreResourceId } from "./types";
 
 export default function App() {
-  const [sim, setSim] = useState<SimState>(() => loadSession());
+  const [game, setGame] = useState<GameState>(() => loadGame());
+  const [sim, setSim] = useState<SimState>(() =>
+    loadGame().launched ? loadSession() : cloneSimState(DEFAULT_SIM_STATE),
+  );
+  const [setup, setSetup] = useState<SetupDraft>(() => emptySetupDraft());
   const [renditions, setRenditions] = useState<RenditionSnapshot[]>(() => loadRenditions());
   const [baselineId, setBaselineId] = useState<string | null>(() => loadBaselineId());
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -83,11 +111,19 @@ export default function App() {
   const [heatOpen, setHeatOpen] = useState(false);
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [responseEditor, setResponseEditor] = useState<ResponseEditorTarget | null>(null);
-  const [status, setStatus] = useState("Select one emulation scope, then watch the radars respond.");
+  const [status, setStatus] = useState("Complete the World Charter to launch the 2030 simulation.");
+  const gameRef = useRef(game);
+  const simRef = useRef(sim);
 
-  const scores = useMemo(() => computeScores(sim), [sim]);
+  const liveGame = useMemo(
+    () => (game.launched ? refreshGameReadouts(sim, game) : game),
+    [game, sim],
+  );
+  const scores = useMemo(() => liveScores(sim, liveGame), [sim, liveGame]);
   const resources = useMemo(() => evaluateResources(sim), [sim]);
   const solved = solvedCount(sim);
+  const inSetup = !liveGame.launched;
+  const turnBlocked = Boolean(liveGame.pendingDispatchId) || liveGame.reportOpen;
   const selectedCompute = getOption(COMPUTE_OPTIONS, sim.computeId);
   const selectedNetwork = getOption(NETWORK_OPTIONS, sim.networkId);
   const baseline = renditions.find((item) => item.id === baselineId) ?? renditions[0] ?? null;
@@ -95,8 +131,17 @@ export default function App() {
   const hint = customizationHint(sim);
 
   useEffect(() => {
+    gameRef.current = liveGame;
+    simRef.current = sim;
+  }, [liveGame, sim]);
+
+  useEffect(() => {
     saveSession(sim);
   }, [sim]);
+
+  useEffect(() => {
+    saveGame(liveGame);
+  }, [liveGame]);
 
   useEffect(() => {
     saveRenditions(renditions);
@@ -203,13 +248,28 @@ export default function App() {
   };
 
   const handleSolveScenario = (scenarioId: string, responseId: string) => {
-    setSim((prev) => ({
-      ...prev,
-      scenarioProgress: {
-        ...prev.scenarioProgress,
-        [scenarioId]: { solved: true, responseId },
-      },
-    }));
+    setSim((prev) => {
+      const next = {
+        ...prev,
+        scenarioProgress: {
+          ...prev.scenarioProgress,
+          [scenarioId]: { solved: true, responseId },
+        },
+      };
+      setGame((current) => {
+        const scenario = getScenario(scenarioId);
+        let updated = appendChronicle(
+          current,
+          chronicleEntry(current, "scenario", "Scenario solved", scenario?.title ?? "Scenario"),
+        );
+        updated = refreshGameReadouts(next, updated);
+        if (shouldOpenReport(next, updated)) {
+          updated = { ...updated, reportOpen: true, playing: false };
+        }
+        return updated;
+      });
+      return next;
+    });
     const scenario = getScenario(scenarioId);
     if (scenario) setSelectedDomain(scenario.domainId);
     setStatus(`Marked “${scenario?.title ?? "scenario"}” solved. Resources and radars updated.`);
@@ -241,7 +301,9 @@ export default function App() {
       health: clampImpactValue(response.impact.health),
       investment: clampImpactValue(response.impact.investment),
     };
-    const label = sanitizeText(response.label, LIMITS.responseLabel);
+    const label =
+      sanitizeText(response.label, LIMITS.responseLabel).trim() ||
+      (response.stance === "custom" ? "Custom response" : response.label);
     const summary = sanitizeText(response.summary, LIMITS.responseSummary);
 
     setSim((prev) => {
@@ -414,8 +476,12 @@ export default function App() {
     setStatus(`Saved “${name}” locally in this browser.`);
   };
 
-  const handleResetScenario = () => {
-    setSim(cloneSimState(DEFAULT_SIM_STATE));
+  const returnToSetup = (message: string) => {
+    const reset = resetToSetup();
+    clearGame();
+    setSim(reset.sim);
+    setGame(reset.game);
+    setSetup(emptySetupDraft());
     setSelectedDomain(null);
     setBorderTool("idle");
     setDraftBorder([]);
@@ -423,7 +489,75 @@ export default function App() {
     setDomainFilter("all");
     setStatusFilter("all");
     closeDrawers();
-    setStatus("Scenario controls restored to the beta defaults.");
+    setStatus(message);
+  };
+
+  const handleNewGame = () => {
+    returnToSetup("New Game started. Complete the World Charter to launch again.");
+  };
+
+  const handleLaunch = () => {
+    if (!canAdvanceSetup(setup) || setup.step !== 3) return;
+    if (!setup.worldType || !setup.mandate || !setup.heatPreset || !setup.strategicBetId) return;
+    const charterName = sanitizeText(setup.charterName, LIMITS.charterName).trim();
+    if (!charterName) return;
+
+    const nextSim = cloneSimState(DEFAULT_SIM_STATE);
+    nextSim.worldType = setup.worldType;
+    nextSim.closedZones = [...setup.closedZones];
+    nextSim.regionPreset = setup.regionPreset ?? "united-states";
+    nextSim.regionName = sanitizeText(setup.regionName, LIMITS.regionName).trim() || nextSim.regionName;
+    nextSim.habitatChassis = setup.habitatChassis ?? "spaceship";
+    nextSim.customWorldDesc =
+      sanitizeText(setup.habitatName, LIMITS.customWorldDesc).trim() || nextSim.customWorldDesc;
+    nextSim.resourcePools = {
+      ...nextSim.resourcePools,
+      [setup.worldType]: {
+        ...setup.pool,
+        future: setup.pool.future.map((item) => ({ ...item })),
+      },
+    };
+
+    const launched = launchGame(nextSim, {
+      charterName,
+      mandate: setup.mandate,
+      heatPreset: setup.heatPreset,
+      strategicBetId: setup.strategicBetId,
+    });
+    setSim(launched.sim);
+    setGame(launched.game);
+    setActiveTab("domains");
+    setStatus(`Launched “${charterName}” at 2030 Q1.`);
+  };
+
+  const handleNextQuarter = () => {
+    const result = advanceQuarter(simRef.current, gameRef.current);
+    if (result.blocked) {
+      setStatus(
+        gameRef.current.pendingDispatchId
+          ? "Resolve the 2030 Dispatch before advancing another quarter."
+          : "The charter cannot advance right now.",
+      );
+      return;
+    }
+    setSim(result.sim);
+    setGame(result.game);
+    setStatus(`Advanced to ${result.game.year} Q${result.game.quarter}.`);
+  };
+
+  const handlePlayPause = () => {
+    if (turnBlocked) {
+      setStatus("Resolve the open dispatch or charter review before playing.");
+      return;
+    }
+    setGame((prev) => ({ ...prev, playing: !prev.playing }));
+  };
+
+  const handleDispatchChoice = (choiceId: string) => {
+    const result = resolveDispatch(simRef.current, gameRef.current, choiceId);
+    setSim(result.sim);
+    setGame(result.game);
+    setStatus("Dispatch resolved. The charter can advance again.");
   };
 
   const toggleZone = (zoneId: GlobalZoneId) => {
@@ -569,6 +703,8 @@ export default function App() {
   const handleClearEverything = () => {
     clearAllLocalData();
     setSim(cloneSimState(DEFAULT_SIM_STATE));
+    setGame(defaultGameState());
+    setSetup(emptySetupDraft());
     setRenditions([]);
     setBaselineId(null);
     setCompareIds([]);
@@ -583,6 +719,14 @@ export default function App() {
     setStatus("Reset complete. Local renditions and session data were cleared.");
   };
 
+  useEffect(() => {
+    if (!liveGame.launched || !liveGame.playing || turnBlocked) return;
+    const timer = window.setInterval(() => {
+      handleNextQuarter();
+    }, PLAY_CADENCE_MS);
+    return () => window.clearInterval(timer);
+  }, [liveGame.launched, liveGame.playing, turnBlocked]);
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -592,11 +736,13 @@ export default function App() {
             <h1>Clean Slate World Simulator</h1>
           </div>
           <div className="topbar-actions">
-            <button type="button" className="btn primary" onClick={handleSaveRendition}>
-              Save rendition
-            </button>
-            <button type="button" className="btn ghost" onClick={handleResetScenario}>
-              Reset scenario
+            {liveGame.launched ? (
+              <button type="button" className="btn primary" onClick={handleSaveRendition}>
+                Save rendition
+              </button>
+            ) : null}
+            <button type="button" className="btn ghost" onClick={handleNewGame}>
+              New Game
             </button>
           </div>
         </div>
@@ -607,7 +753,13 @@ export default function App() {
           <span className="telemetry-pill">
             <span className="status-light amber" /> HEAT // {sim.heat}%
           </span>
+          <span className="telemetry-pill">
+            {liveGame.launched ? `${liveGame.year} Q${liveGame.quarter}` : "SETUP // REQUIRED"}
+          </span>
           <span className="telemetry-pill">SOLVED // {solved}/15</span>
+          {liveGame.launched ? (
+            <span className="telemetry-pill">SCORE // {liveGame.charterScore}</span>
+          ) : null}
           <span className={resources.depleted ? "telemetry-pill danger" : "telemetry-pill"}>
             {resources.depleted ? "RESOURCES // DEPLETED" : "RESOURCES // LIVE"}
           </span>
@@ -616,10 +768,27 @@ export default function App() {
       </header>
 
       <main className="page">
+        {inSetup ? (
+          <CharterSetup draft={setup} onChange={setSetup} onLaunch={handleLaunch} />
+        ) : (
+          <>
         <DepletionBanner
           evaluation={resources}
           onOpenResources={openResources}
           onJumpToScenario={jumpToScenario}
+        />
+        <CrisisBanner
+          active={crisisActive(liveGame)}
+          streak={liveGame.depletedStreak}
+          onOpenResources={openResources}
+        />
+
+        <TimeHud
+          game={liveGame}
+          solved={solved}
+          blocked={turnBlocked}
+          onPlayPause={handlePlayPause}
+          onNextQuarter={handleNextQuarter}
         />
 
         <ScopeSelector worldType={sim.worldType} onChange={handleWorldType} />
@@ -675,6 +844,15 @@ export default function App() {
                 habitatChassis: sim.habitatChassis,
                 deckModes: sim.deckModes,
                 habitatPopulation: sim.habitatPopulation,
+                solvedCount: solved,
+                stability: liveGame.stability,
+                strained: resources.depleted,
+                crisis: crisisActive(liveGame),
+                thriving:
+                  !resources.depleted &&
+                  scores.happiness >= 70 &&
+                  scores.health >= 70 &&
+                  liveGame.stability >= 70,
               }}
               draftBorder={draftBorder}
               borderTool={sim.worldType === "isolated" ? borderTool : "idle"}
@@ -726,6 +904,8 @@ export default function App() {
             </ul>
           </article>
         </section>
+
+        <ChroniclePanel entries={liveGame.chronicle} />
 
         <CommandDeck
           sim={sim}
@@ -811,6 +991,8 @@ export default function App() {
             setStatus("Saved renditions cleared from this browser.");
           }}
         />
+          </>
+        )}
 
         <section className="panel privacy-panel">
           <h2>Security and privacy</h2>
@@ -879,6 +1061,29 @@ export default function App() {
         onSaveResponse={handleSaveResponse}
         onResetResponse={handleResetResponse}
         onDeleteCustom={handleDeleteCustomResponse}
+      />
+
+      <DispatchModal
+        dispatchId={liveGame.launched ? liveGame.pendingDispatchId : null}
+        worldType={sim.worldType}
+        onChoose={handleDispatchChoice}
+      />
+
+      <CharterReport
+        open={liveGame.launched && liveGame.reportOpen}
+        sim={sim}
+        game={liveGame}
+        scores={scores}
+        onKeepPlaying={() =>
+          setGame((prev) => ({
+            ...prev,
+            sandbox: true,
+            reportOpen: false,
+            termReviewed: true,
+            playing: false,
+          }))
+        }
+        onNewGame={handleNewGame}
       />
     </div>
   );

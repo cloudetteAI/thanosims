@@ -36,7 +36,14 @@ const DECK_EXPAND_IMPACT: Record<DeckId, RadarScores> = {
   power: { happiness: 0, health: 1, investment: 2 },
 };
 
-export function computeScores(state: SimState): RadarScores {
+export type ScoreOverlay = {
+  radarDelta?: RadarScores;
+  depletedStreak?: number;
+  unsolvedCount?: number;
+  quartersElapsed?: number;
+};
+
+export function computeScores(state: SimState, overlay?: ScoreOverlay): RadarScores {
   const selectedWorld = getOption(WORLD_TYPES, state.worldType);
   const selectedCompute = getOption(COMPUTE_OPTIONS, state.computeId);
   const selectedNetwork = getOption(NETWORK_OPTIONS, state.networkId);
@@ -224,6 +231,29 @@ export function computeScores(state: SimState): RadarScores {
         investment -= 1.4;
       }
     }
+  }
+
+  if (overlay?.radarDelta) {
+    happiness += overlay.radarDelta.happiness;
+    health += overlay.radarDelta.health;
+    investment += overlay.radarDelta.investment;
+  }
+
+  if (overlay?.depletedStreak && overlay.depletedStreak >= 2) {
+    happiness -= overlay.depletedStreak * 1.8;
+    health -= overlay.depletedStreak * 1.6;
+    investment -= overlay.depletedStreak * 2;
+  }
+
+  if (overlay?.unsolvedCount && overlay.quartersElapsed) {
+    const drag = Math.min(8, overlay.unsolvedCount * 0.1 * overlay.quartersElapsed);
+    happiness -= drag * 0.35;
+    health -= drag * 0.3;
+    investment -= drag * 0.4;
+  }
+
+  if (state.heat >= 80 && overlay?.quartersElapsed) {
+    investment -= Math.min(6, overlay.quartersElapsed * 0.35);
   }
 
   return {

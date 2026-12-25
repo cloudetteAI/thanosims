@@ -23,10 +23,13 @@ export const LIMITS = {
   maxResourceCost: 9999,
   minImpact: -20,
   maxImpact: 20,
+  charterName: 48,
+  maxChronicle: 48,
 } as const;
 
 export const STORAGE_KEYS = {
   session: "clean-slate-session-v1",
   renditions: "clean-slate-renditions-v1",
   baselineId: "clean-slate-baseline-v1",
+  game: "clean-slate-game-v1",
 } as const;

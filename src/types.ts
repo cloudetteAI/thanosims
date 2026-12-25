@@ -169,3 +169,44 @@ export type RenditionSnapshot = {
 };
 
 export type ScoreTone = "success" | "warning" | "danger" | "neutral";
+
+export type MandateId = "happiness" | "health" | "investment";
+
+export type HeatPresetId = "measured" | "bold" | "aggressive";
+
+export type CharterRating = "S" | "A" | "B" | "C" | "D";
+
+export type QuarterIndex = 1 | 2 | 3 | 4;
+
+export type ChronicleKind = "launch" | "quarter" | "scenario" | "dispatch" | "crisis" | "review";
+
+export type ChronicleEntry = {
+  id: string;
+  at: number;
+  quarterLabel: string;
+  kind: ChronicleKind;
+  title: string;
+  detail: string;
+};
+
+export type GameState = {
+  launched: boolean;
+  charterName: string;
+  mandate: MandateId;
+  heatPreset: HeatPresetId;
+  strategicBetId: string;
+  year: number;
+  quarter: QuarterIndex;
+  quartersElapsed: number;
+  playing: boolean;
+  stability: number;
+  charterScore: number;
+  depletedStreak: number;
+  pendingDispatchId: string | null;
+  usedDispatchIds: string[];
+  chronicle: ChronicleEntry[];
+  radarDelta: RadarScores;
+  sandbox: boolean;
+  reportOpen: boolean;
+  termReviewed: boolean;
+};

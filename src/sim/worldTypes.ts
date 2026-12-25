@@ -37,6 +37,11 @@ export type WorldDrawState = {
   habitatPopulation: number;
   globeSpin: number;
   hoverDeck: DeckId | null;
+  solvedCount: number;
+  stability: number;
+  strained: boolean;
+  crisis: boolean;
+  thriving: boolean;
 };
 
 export type WorldHit =

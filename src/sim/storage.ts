@@ -12,19 +12,27 @@ import {
   WORLD_TYPE_IDS,
 } from "../data/catalog";
 import { DEFAULT_RESPONSE_IDS, SCENARIO_IDS, SCENARIOS } from "../data/scenarios";
+import { HEAT_PRESET_IDS, MANDATE_IDS, STRATEGIC_BET_IDS } from "../data/charter";
+import { DISPATCH_IDS } from "../data/dispatches";
 import type {
   BorderPoint,
+  ChronicleEntry,
+  ChronicleKind,
   ComputeId,
   DeckMode,
   DeckModes,
   DomainId,
   DomainSelections,
   BorderOpenness,
+  GameState,
   GlobalZoneId,
   HabitatChassis,
   FutureResource,
+  HeatPresetId,
   InfraToggles,
+  MandateId,
   NetworkId,
+  QuarterIndex,
   RadarKey,
   RadarScores,
   RegionPresetId,
@@ -46,6 +54,7 @@ import {
   DEFAULT_SIM_STATE,
   defaultScenarioProgress,
 } from "./defaults";
+import { cloneGameState, defaultGameState } from "./game";
 import { LIMITS, STORAGE_KEYS } from "./limits";
 import { defaultResourcePool, defaultResourcePools } from "./resources";
 import { sanitizeText } from "./text";
@@ -319,8 +328,8 @@ function parseCustomResponses(value: unknown): Record<string, ScenarioResponse[]
       if (typeof item.id !== "string" || item.id.length === 0 || item.id.length > 80) continue;
       if (DEFAULT_RESPONSE_IDS.includes(item.id)) continue;
       if (typeof item.label !== "string" || typeof item.summary !== "string") continue;
-      const label = sanitizeText(item.label, LIMITS.responseLabel).trim();
-      if (!label) continue;
+      const label =
+        sanitizeText(item.label, LIMITS.responseLabel).trim() || "Custom response";
       parsed.push({
         id: item.id,
         label,
@@ -557,11 +566,134 @@ export function saveBaselineId(id: string | null): void {
   writeJson(STORAGE_KEYS.baselineId, id);
 }
 
+function isMandate(value: unknown): value is MandateId {
+  return typeof value === "string" && MANDATE_IDS.includes(value as MandateId);
+}
+
+function isHeatPreset(value: unknown): value is HeatPresetId {
+  return typeof value === "string" && HEAT_PRESET_IDS.includes(value as HeatPresetId);
+}
+
+function isQuarter(value: unknown): value is QuarterIndex {
+  return value === 1 || value === 2 || value === 3 || value === 4;
+}
+
+function isChronicleKind(value: unknown): value is ChronicleKind {
+  return (
+    value === "launch" ||
+    value === "quarter" ||
+    value === "scenario" ||
+    value === "dispatch" ||
+    value === "crisis" ||
+    value === "review"
+  );
+}
+
+function parseChronicle(value: unknown): ChronicleEntry[] {
+  if (!Array.isArray(value)) return [];
+  const next: ChronicleEntry[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    if (typeof item.id !== "string" || item.id.length === 0 || item.id.length > 80) continue;
+    if (typeof item.at !== "number" || !Number.isFinite(item.at)) continue;
+    if (typeof item.quarterLabel !== "string" || typeof item.title !== "string") continue;
+    if (typeof item.detail !== "string" || !isChronicleKind(item.kind)) continue;
+    next.push({
+      id: item.id,
+      at: item.at,
+      quarterLabel: sanitizeText(item.quarterLabel, 16),
+      kind: item.kind,
+      title: sanitizeText(item.title, 80),
+      detail: sanitizeText(item.detail, 220),
+    });
+    if (next.length >= LIMITS.maxChronicle) break;
+  }
+  return next;
+}
+
+export function parseGameState(value: unknown): GameState | null {
+  if (!isRecord(value)) return null;
+  if (value.launched !== true) return null;
+  if (typeof value.charterName !== "string") return null;
+  const charterName = sanitizeText(value.charterName, LIMITS.charterName).trim();
+  if (!charterName) return null;
+  if (!isMandate(value.mandate) || !isHeatPreset(value.heatPreset)) return null;
+  if (typeof value.strategicBetId !== "string" || !STRATEGIC_BET_IDS.includes(value.strategicBetId)) {
+    return null;
+  }
+  if (typeof value.year !== "number" || !Number.isFinite(value.year)) return null;
+  if (!isQuarter(value.quarter)) return null;
+
+  const fallback = defaultGameState();
+  const radarDelta = parseScores(value.radarDelta) ?? { ...fallback.radarDelta };
+  const usedDispatchIds = Array.isArray(value.usedDispatchIds)
+    ? value.usedDispatchIds.filter(
+        (item): item is string => typeof item === "string" && DISPATCH_IDS.includes(item),
+      )
+    : [];
+  const pendingDispatchId =
+    typeof value.pendingDispatchId === "string" && DISPATCH_IDS.includes(value.pendingDispatchId)
+      ? value.pendingDispatchId
+      : null;
+
+  return {
+    launched: true,
+    charterName,
+    mandate: value.mandate,
+    heatPreset: value.heatPreset,
+    strategicBetId: value.strategicBetId,
+    year: Math.max(2030, Math.min(2040, Math.round(value.year))),
+    quarter: value.quarter,
+    quartersElapsed: parsePercent(value.quartersElapsed, 0, 0, 80),
+    playing: false,
+    stability: parsePercent(value.stability, fallback.stability, 0, 100),
+    charterScore: parsePercent(value.charterScore, fallback.charterScore, 0, 100),
+    depletedStreak: parsePercent(value.depletedStreak, 0, 0, 40),
+    pendingDispatchId,
+    usedDispatchIds,
+    chronicle: parseChronicle(value.chronicle),
+    radarDelta: {
+      happiness: clampNumber(radarDelta.happiness, 0, -40, 40),
+      health: clampNumber(radarDelta.health, 0, -40, 40),
+      investment: clampNumber(radarDelta.investment, 0, -40, 40),
+    },
+    sandbox: value.sandbox === true,
+    reportOpen: value.reportOpen === true,
+    termReviewed: value.termReviewed === true,
+  };
+}
+
+export function loadGame(): GameState {
+  const parsed = parseGameState(readJson(STORAGE_KEYS.game));
+  return parsed ?? defaultGameState();
+}
+
+export function saveGame(state: GameState): void {
+  if (!state.launched) {
+    try {
+      window.localStorage.removeItem(STORAGE_KEYS.game);
+    } catch {
+      // Ignore storage failures.
+    }
+    return;
+  }
+  writeJson(STORAGE_KEYS.game, { ...cloneGameState(state), playing: false });
+}
+
+export function clearGame(): void {
+  try {
+    window.localStorage.removeItem(STORAGE_KEYS.game);
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
 export function clearAllLocalData(): void {
   try {
     window.localStorage.removeItem(STORAGE_KEYS.session);
     window.localStorage.removeItem(STORAGE_KEYS.renditions);
     window.localStorage.removeItem(STORAGE_KEYS.baselineId);
+    window.localStorage.removeItem(STORAGE_KEYS.game);
   } catch {
     // Ignore storage failures.
   }
