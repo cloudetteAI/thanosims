@@ -135,10 +135,10 @@ function drawWallScreen(
   ctx.fillStyle = "rgba(4, 16, 32, 0.92)";
   roundedRect(ctx, 0, 0, spec.w, spec.h, 8);
   ctx.fill();
-  ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
-  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.92)";
+  ctx.lineWidth = 1.6;
   ctx.stroke();
-  ctx.fillStyle = "rgba(0, 229, 255, 0.08)";
+  ctx.fillStyle = "rgba(0, 229, 255, 0.14)";
   ctx.fillRect(3, 3, spec.w - 6, spec.h - 6);
   drawScreenContents(ctx, local, frame);
 
@@ -163,13 +163,13 @@ export function drawWarRoom(
   ctx.fillRect(0, 0, width, height);
 
   const cyanGlow = ctx.createRadialGradient(width * 0.5, height * 0.18, 20, width * 0.5, height * 0.22, width * 0.55);
-  cyanGlow.addColorStop(0, "rgba(0, 229, 255, 0.16)");
+  cyanGlow.addColorStop(0, "rgba(0, 229, 255, 0.28)");
   cyanGlow.addColorStop(1, "rgba(0, 229, 255, 0)");
   ctx.fillStyle = cyanGlow;
   ctx.fillRect(0, 0, width, height);
 
   const amberGlow = ctx.createRadialGradient(width * 0.12, height * 0.08, 10, width * 0.18, height * 0.2, width * 0.35);
-  amberGlow.addColorStop(0, "rgba(245, 185, 66, 0.16)");
+  amberGlow.addColorStop(0, "rgba(245, 185, 66, 0.26)");
   amberGlow.addColorStop(1, "rgba(245, 185, 66, 0)");
   ctx.fillStyle = amberGlow;
   ctx.fillRect(0, 0, width, height);
@@ -248,7 +248,7 @@ export function drawWarRoom(
   ctx.stroke();
 
   const holo = ctx.createRadialGradient(tableX, tableY, 8, tableX, tableY - 20, tableW * 0.42);
-  holo.addColorStop(0, "rgba(0, 229, 255, 0.28)");
+  holo.addColorStop(0, "rgba(0, 229, 255, 0.46)");
   holo.addColorStop(1, "rgba(0, 229, 255, 0)");
   ctx.fillStyle = holo;
   ctx.beginPath();
@@ -307,7 +307,7 @@ export function drawWarRoom(
     Math.max(width, height) * 0.72,
   );
   vignette.addColorStop(0, "rgba(2, 6, 13, 0)");
-  vignette.addColorStop(1, "rgba(2, 6, 13, 0.55)");
+  vignette.addColorStop(1, "rgba(2, 6, 13, 0.32)");
   ctx.fillStyle = vignette;
   ctx.fillRect(0, 0, width, height);
 }

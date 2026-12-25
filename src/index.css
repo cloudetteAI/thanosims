@@ -1989,9 +1989,9 @@ td.tone-danger {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at 50% 42%, rgba(2, 8, 18, 0.18), rgba(2, 8, 18, 0.52) 72%),
-    linear-gradient(180deg, rgba(2, 6, 13, 0.18), rgba(2, 6, 13, 0.42));
-  backdrop-filter: blur(5px);
+    radial-gradient(circle at 50% 38%, rgba(2, 8, 18, 0.08), rgba(2, 8, 18, 0.34) 78%),
+    linear-gradient(180deg, rgba(2, 6, 13, 0.08), rgba(2, 6, 13, 0.28));
+  backdrop-filter: blur(3px);
 }
 
 .app-shell.setup-mode .topbar,
@@ -2005,7 +2005,7 @@ td.tone-danger {
 }
 
 .app-shell.setup-mode .page {
-  width: min(860px, calc(100% - 20px));
+  width: min(820px, calc(100% - 20px));
   padding-top: 16px;
 }
 
@@ -2221,7 +2221,8 @@ td.tone-danger {
 
 .setup-privacy.panel {
   color: #e2e8f0;
-  background: rgba(8, 20, 38, 0.72);
+  background: rgba(8, 20, 38, 0.78);
+  border-radius: 20px;
 }
 
 .setup-privacy h2,
