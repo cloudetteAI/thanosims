@@ -18,6 +18,7 @@ import type {
   RegionPresetId,
   WorldTypeId,
 } from "../types";
+import { TerraNovaLogo } from "./TerraNovaLogo";
 
 type CharterSetupProps = {
   draft: SetupDraft;
@@ -74,12 +75,15 @@ export function CharterSetup({ draft, onChange, onLaunch, onWatchBriefing }: Cha
   return (
     <section className="charter-setup charter-popout panel" aria-labelledby="charter-setup-title">
       <div className="panel-head popout-head">
+        <div className="popout-brand">
+          <TerraNovaLogo theme="light" />
+        </div>
         <p className="one-time-badge">ONE-TIME CHARTER SETUP</p>
-        <p className="section-kicker">WORLD CHARTER // REQUIRED SETUP</p>
+        <p className="section-kicker">TERRANOVA // WORLD CHARTER</p>
         <h2 id="charter-setup-title">Complete the World Charter to launch</h2>
         <p>
           This white launch card is a one-time gate. Fill every required choice, then the
-          live 2030 simulation opens on the dark holographic command deck.
+          live TerraNova simulation opens on the dark holographic command deck.
         </p>
         <button type="button" className="btn ghost briefing-replay" onClick={onWatchBriefing}>
           Replay intro briefing

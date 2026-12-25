@@ -1,7 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Clean Slate World Simulator">
-  <rect width="64" height="64" rx="8" fill="#030712"/>
-  <rect x="6" y="6" width="52" height="52" rx="4" fill="none" stroke="#00E5FF" stroke-width="2"/>
-  <circle cx="32" cy="32" r="14" fill="none" stroke="#38BDF8" stroke-width="2"/>
-  <path d="M32 12v8M32 44v8M12 32h8M44 32h8" stroke="#00E5FF" stroke-width="2"/>
-  <circle cx="32" cy="32" r="4" fill="#F5B942"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="TerraNova">
+  <rect width="64" height="64" rx="14" fill="#030b14"/>
+  <circle cx="32" cy="32" r="28.6" fill="none" stroke="#22d3ee" stroke-width="1.5"/>
+  <circle cx="32" cy="32" r="25.8" fill="none" stroke="#f5b942" stroke-opacity="0.7" stroke-width="0.8" stroke-dasharray="1.6 2.8"/>
+  <ellipse cx="32" cy="32" rx="27.4" ry="10.6" fill="none" stroke="#22d3ee" stroke-width="1.55" transform="rotate(-26 32 32)"/>
+  <path d="M10.8 39.6c6.4 8.6 16.2 13.2 26.8 12.2" fill="none" stroke="#f5b942" stroke-width="1.3" stroke-linecap="round"/>
+  <ellipse cx="32" cy="32" rx="26.2" ry="8.6" fill="none" stroke="#67e8f9" stroke-opacity="0.85" stroke-width="1.15" transform="rotate(32 32 32)"/>
+  <circle cx="32" cy="32" r="16.4" fill="#0e7490" stroke="#a5f3fc" stroke-width="1.15"/>
+  <ellipse cx="32" cy="32" rx="16.4" ry="6" fill="none" stroke="#bae6fd" stroke-opacity="0.7" stroke-width="0.75"/>
+  <ellipse cx="32" cy="32" rx="6.4" ry="16.4" fill="none" stroke="#bae6fd" stroke-opacity="0.7" stroke-width="0.75"/>
+  <path d="M15.6 32h32.8" fill="none" stroke="#e0f2fe" stroke-opacity="0.55" stroke-width="0.75"/>
+  <path d="M23.4 23.2c1.8-2.4 5.2-2.8 7.2-1.1 1.4 1.2 1.2 3.1-.4 4.1-1.8 1.1-2.2-.2-4.1.6-2.2.9-4.2-.4-3.8-2.2.2-.6.6-1.1 1.1-1.4Z" fill="#34d399"/>
+  <path d="M33.2 21.8c3.4-.8 6.8 1.1 7.6 3.8.6 2-.6 3.6-2.6 4-1.5.3-2.2-.8-3.8.1-2.1 1.2-4.4-.2-4.1-2.4.3-2.3 1.2-4.8 2.9-5.5Z" fill="#34d399"/>
+  <path d="M26.6 35.4c2.8-1.2 6.6.1 7.6 2.4.8 1.8-.4 3.6-2.4 4-2.3.5-3.4-1-5.4-.3-1.8.6-3.2-.8-2.6-2.6.4-1.4 1.4-2.8 2.8-3.5Z" fill="#34d399"/>
+  <circle cx="50.2" cy="17.8" r="2.1" fill="#f5b942"/>
+  <circle cx="15.6" cy="45.6" r="1.35" fill="#67e8f9"/>
 </svg>

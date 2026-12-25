@@ -1,6 +1,6 @@
-# Clean Slate World Simulator (Beta)
+# TerraNova
 
-A standalone, mobile-first 2030 strategy game. Complete a required World Charter, then run a SimCity-style quarter loop: solve domain scenarios, resolve advisor dispatches, and keep Happiness, Health, Investment, and the resource pool in balance.
+A standalone, mobile-first 2030 world strategy simulator. Complete a required World Charter, then run a SimCity-style quarter loop: solve domain scenarios, resolve advisor dispatches, and keep Happiness, Health, Investment, and the resource pool in balance.
 
 ## What you can do
 
@@ -13,14 +13,14 @@ A standalone, mobile-first 2030 strategy game. Complete a required World Charter
 - See refined 2030 human silhouettes moving through open regions and habitat decks.
 - Tune the world from a tabbed command deck with toggles, sliders, dropdowns, and telemetry tables.
 - Solve 15 domain scenarios. Each response drains a fixed Compute, Power, Capital, and Talent pool for the active scope, and moves Happiness, Health, and Investment. Filter by domain or solved status, customize response costs, and add future resources when the pool is tight.
-- If any resource is fully drained or over-allocated, the simulator flags that scenario solutions need adjustment.
+- If any resource is fully drained or over-allocated, TerraNova flags that scenario solutions need adjustment.
 - Compare live radar scores against a pinned baseline rendition.
 - Save named renditions in this browser and compare them side by side.
 - Write a custom scenario twist and tag which radar it boosts.
 
 ## Privacy
 
-This prototype uses synthetic local data only. There are no external APIs, analytics, or accounts. Saved renditions and the current mix live in `localStorage` in this browser. Use **Reset and clear local data** to wipe them.
+This prototype uses synthetic local data only. There are no external APIs, analytics, or accounts. Saved renditions and the current mix live in `localStorage` in this browser. Existing Clean Slate sessions migrate automatically to TerraNova keys. Use **Reset and clear local data** to wipe them.
 
 ## Develop
 

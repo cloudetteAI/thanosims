@@ -20,6 +20,7 @@ import { ResourceMeter } from "./components/ResourceMeter";
 import { ResponseDrawer, type ResponseEditorTarget } from "./components/ResponseDrawer";
 import type { ScenarioStatusFilter } from "./components/ScenarioBoard";
 import { ScopeSelector } from "./components/ScopeSelector";
+import { TerraNovaLogo } from "./components/TerraNovaLogo";
 import { TimeHud } from "./components/TimeHud";
 import { WorldCanvas, type BorderTool } from "./components/WorldCanvas";
 import {
@@ -120,7 +121,10 @@ export default function App() {
   const [heatOpen, setHeatOpen] = useState(false);
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [responseEditor, setResponseEditor] = useState<ResponseEditorTarget | null>(null);
-  const [status, setStatus] = useState("Complete the World Charter to launch the 2030 simulation.");
+  const [status, setStatus] = useState("Complete the World Charter to launch TerraNova.");
+  const [compactBrand, setCompactBrand] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(max-width: 759px)").matches,
+  );
   const [briefingOpen, setBriefingOpen] = useState(() => !loadGame().launched);
   const gameRef = useRef(game);
   const simRef = useRef(sim);
@@ -791,6 +795,14 @@ export default function App() {
   };
 
   useEffect(() => {
+    const media = window.matchMedia("(max-width: 759px)");
+    const syncBrand = () => setCompactBrand(media.matches);
+    syncBrand();
+    media.addEventListener("change", syncBrand);
+    return () => media.removeEventListener("change", syncBrand);
+  }, []);
+
+  useEffect(() => {
     if (!liveGame.launched || !liveGame.playing || turnBlocked) return;
     const timer = window.setInterval(() => {
       handleNextQuarter();
@@ -803,9 +815,13 @@ export default function App() {
       {inSetup ? <WarRoomBackdrop /> : null}
       <header className="topbar">
         <div className="topbar-main">
-          <div>
-            <p className="eyebrow">SYS // CLEAN SLATE BRIDGE</p>
-            <h1>Clean Slate World Simulator</h1>
+          <div className="brand-lockup">
+            <TerraNovaLogo theme="dark" compact={compactBrand} />
+            <div className="brand-copy">
+              <p className="eyebrow">SYS // TERRANOVA BRIDGE</p>
+              <h1 className={compactBrand ? undefined : "brand-title-lockup"}>TerraNova</h1>
+              <p className="brand-subtitle">2030 WORLD STRATEGY SIMULATOR</p>
+            </div>
           </div>
           <div className="topbar-actions">
             {liveGame.launched ? (
@@ -1099,7 +1115,7 @@ export default function App() {
         <section className={inSetup ? "panel privacy-panel setup-privacy" : "panel privacy-panel"}>
           <h2>Security and privacy</h2>
           <p>
-            This beta runs entirely in your browser with synthetic scenario data. There are
+            TerraNova runs entirely in your browser with synthetic scenario data. There are
             no external APIs, no tracking, and no personal data collected. Named renditions
             and the current mix are stored only in this browser&apos;s localStorage.
           </p>

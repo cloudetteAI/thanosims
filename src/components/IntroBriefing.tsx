@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import briefingPortrait from "../assets/cloudette-cyborg-briefing.jpg";
 import warRoomStill from "../assets/cloudette-cyborg-war-room.jpg";
+import { TerraNovaLogo } from "./TerraNovaLogo";
 
 const SCENES = [
   {
     id: "welcome",
     kicker: "BRIEFING 01 // HOST",
-    title: "Welcome to the Clean Slate World Simulator",
-    body: "I am Cloudette, your cyborg briefing officer. This one-time intro explains the 2030 strategy loop before you write the World Charter.",
+    title: "Welcome to TerraNova",
+    body: "I am Cloudette, your cyborg briefing officer. This one-time intro explains the 2030 TerraNova strategy loop before you write the World Charter.",
     image: warRoomStill,
     alt: "Cyborg Cloudette briefing from a holographic war-room table",
   },
@@ -64,8 +65,11 @@ export function IntroBriefing({ onComplete }: IntroBriefingProps) {
   return (
     <section className="intro-briefing charter-popout" aria-labelledby="intro-briefing-title">
       <div className="popout-head">
+        <div className="popout-brand">
+          <TerraNovaLogo theme="light" />
+        </div>
         <p className="one-time-badge">ONE-TIME INTRO BRIEFING</p>
-        <h2 id="intro-briefing-title">Cyborg Cloudette explains the game</h2>
+        <h2 id="intro-briefing-title">Cyborg Cloudette explains TerraNova</h2>
         <p className="popout-lead">
           Watch the short command-center briefing, or skip straight to the required World Charter.
         </p>
