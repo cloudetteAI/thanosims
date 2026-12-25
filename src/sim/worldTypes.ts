@@ -42,6 +42,7 @@ export type WorldDrawState = {
   strained: boolean;
   crisis: boolean;
   thriving: boolean;
+  wildcardActive: boolean;
 };
 
 export type WorldHit =

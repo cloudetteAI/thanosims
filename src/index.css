@@ -980,7 +980,7 @@ td.tone-danger {
 
 .kpi-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -1150,7 +1150,7 @@ td.tone-danger {
 
 .deck-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -1877,6 +1877,90 @@ td.tone-danger {
 
   .setup-resource-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.logic-panel,
+.logic-block,
+.invention-lab,
+.redistribution-panel,
+.ripple-preview {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.constraint-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.constraint,
+.logic-card,
+.clue-box,
+.ripple-preview {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: rgba(3, 7, 18, 0.45);
+}
+
+.constraint.met,
+.logic-card.synergy {
+  border-color: rgba(52, 211, 153, 0.55);
+}
+
+.constraint.open,
+.logic-card.conflict {
+  border-color: rgba(245, 185, 66, 0.7);
+}
+
+.logic-note,
+.resource-lock,
+.wildcard-telemetry,
+.invention-badge,
+.difficulty-badge,
+.outage-badge,
+.hard-badge {
+  color: var(--amber);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.wildcard-panel {
+  border-color: #f472b6;
+  box-shadow: 0 0 28px rgba(244, 114, 182, 0.28);
+}
+
+.wildcard-kicker {
+  color: #f472b6;
+}
+
+.counter-card {
+  border-color: rgba(52, 211, 153, 0.7);
+}
+
+.redistribution-panel.locked {
+  border: 1px solid rgba(245, 185, 66, 0.55);
+  padding: 12px;
+}
+
+.redistribution-panel.unlocked {
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  padding: 12px;
+}
+
+@media (min-width: 760px) {
+  .kpi-strip {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .deck-tabs {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 

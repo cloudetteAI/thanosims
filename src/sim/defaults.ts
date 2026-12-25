@@ -1,6 +1,16 @@
 import { SCENARIOS } from "../data/scenarios";
-import type { DeckModes, InfraToggles, ScenarioProgress, SimState } from "../types";
+import type { ComputeShares, DeckModes, InfraToggles, ScenarioProgress, SimState } from "../types";
+
 import { defaultResourcePools } from "./resources";
+
+export const DEFAULT_COMPUTE_SHARES: ComputeShares = {
+  power: 17,
+  health: 17,
+  economy: 17,
+  government: 16,
+  feeding: 17,
+  culture: 16,
+};
 
 export const DEFAULT_DECK_MODES: DeckModes = {
   bridge: "active",
@@ -61,6 +71,8 @@ export const DEFAULT_SIM_STATE: SimState = {
   responseOverrides: {},
   customResponses: {},
   resourcePools: defaultResourcePools(),
+  inventions: [],
+  computeShares: { ...DEFAULT_COMPUTE_SHARES },
 };
 
 export function cloneSimState(state: SimState): SimState {
@@ -108,5 +120,14 @@ export function cloneSimState(state: SimState): SimState {
         future: state.resourcePools.custom.future.map((item) => ({ ...item })),
       },
     },
+    inventions: state.inventions.map((item) => ({
+      ...item,
+      rdCost: { ...item.rdCost },
+      gains: {
+        ...item.gains,
+        capacity: { ...item.gains.capacity },
+      },
+    })),
+    computeShares: { ...state.computeShares },
   };
 }

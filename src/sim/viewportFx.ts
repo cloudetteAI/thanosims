@@ -7,11 +7,13 @@ export function drawViewportStrain(
   frame: number,
   state: WorldDrawState,
 ): void {
-  if (!state.strained && !state.crisis) return;
-  const pulse = 0.12 + 0.16 * Math.abs(Math.sin(frame * (state.crisis ? 0.12 : 0.07)));
-  ctx.fillStyle = state.crisis
-    ? `rgba(251, 113, 133, ${pulse.toFixed(2)})`
-    : `rgba(245, 185, 66, ${pulse.toFixed(2)})`;
+  if (!state.strained && !state.crisis && !state.wildcardActive) return;
+  const pulse = 0.12 + 0.16 * Math.abs(Math.sin(frame * (state.wildcardActive ? 0.16 : state.crisis ? 0.12 : 0.07)));
+  ctx.fillStyle = state.wildcardActive
+    ? `rgba(244, 114, 182, ${pulse.toFixed(2)})`
+    : state.crisis
+      ? `rgba(251, 113, 133, ${pulse.toFixed(2)})`
+      : `rgba(245, 185, 66, ${pulse.toFixed(2)})`;
   ctx.fillRect(0, 0, width, height);
 
   if (state.crisis && Math.floor(frame / 8) % 2 === 0) {

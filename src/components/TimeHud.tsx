@@ -1,3 +1,4 @@
+import { difficultyLabel } from "../data/difficulty";
 import { quarterLabel } from "../sim/game";
 import type { GameState } from "../types";
 
@@ -7,9 +8,19 @@ type TimeHudProps = {
   blocked: boolean;
   onPlayPause: () => void;
   onNextQuarter: () => void;
+  onTriggerWildcard: () => void;
+  onOpenLab: () => void;
 };
 
-export function TimeHud({ game, solved, blocked, onPlayPause, onNextQuarter }: TimeHudProps) {
+export function TimeHud({
+  game,
+  solved,
+  blocked,
+  onPlayPause,
+  onNextQuarter,
+  onTriggerWildcard,
+  onOpenLab,
+}: TimeHudProps) {
   return (
     <section className="time-hud panel" aria-label="Time and turn controls">
       <div className="time-hud-clock">
@@ -18,6 +29,8 @@ export function TimeHud({ game, solved, blocked, onPlayPause, onNextQuarter }: T
         <span>
           {game.charterName} · Solved {solved} / 15
         </span>
+        <span className="difficulty-badge">{difficultyLabel(game.difficulty)}</span>
+        {game.outageActive ? <span className="outage-badge">Outage active</span> : null}
       </div>
       <div className="time-hud-readouts">
         <div>
@@ -40,6 +53,12 @@ export function TimeHud({ game, solved, blocked, onPlayPause, onNextQuarter }: T
         </button>
         <button type="button" className="btn ghost" onClick={onNextQuarter} disabled={blocked}>
           Next Quarter
+        </button>
+        <button type="button" className="btn ghost" onClick={onTriggerWildcard} disabled={blocked}>
+          Trigger Wildcard
+        </button>
+        <button type="button" className="btn primary" onClick={onOpenLab}>
+          Invention Lab
         </button>
       </div>
     </section>

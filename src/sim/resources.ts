@@ -1,4 +1,5 @@
 import { CORE_RESOURCES, SCENARIOS, getScenario } from "../data/scenarios";
+import { inventionTotals } from "./inventions";
 import type {
   CoreResourceId,
   FutureResource,
@@ -196,6 +197,12 @@ export function usedResources(state: SimState): ResourceCost {
     if (!response) continue;
     addCost(used, response.cost);
   }
+  for (const invention of state.inventions ?? []) {
+    addCost(used, invention.rdCost);
+  }
+  const totals = inventionTotals(state);
+  used.power = Math.round(used.power * (1 - totals.powerEfficiency) * 10) / 10;
+  used.compute = Math.round(used.compute * (1 - totals.computeEfficiency) * 10) / 10;
   return used;
 }
 

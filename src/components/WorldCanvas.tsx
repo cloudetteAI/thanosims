@@ -24,8 +24,11 @@ type WorldCanvasProps = {
     | "strained"
     | "crisis"
     | "thriving"
+    | "wildcardActive"
   > &
-    Partial<Pick<WorldDrawState, "solvedCount" | "stability" | "strained" | "crisis" | "thriving">>;
+    Partial<
+      Pick<WorldDrawState, "solvedCount" | "stability" | "strained" | "crisis" | "thriving" | "wildcardActive">
+    >;
   draftBorder: BorderPoint[];
   borderTool: BorderTool;
   onSelectDomain: (domainId: DomainId) => void;
@@ -112,6 +115,7 @@ export function WorldCanvas({
         strained: stateRef.current.strained ?? false,
         crisis: stateRef.current.crisis ?? false,
         thriving: stateRef.current.thriving ?? false,
+        wildcardActive: stateRef.current.wildcardActive ?? false,
       });
       animId = window.requestAnimationFrame(draw);
     };

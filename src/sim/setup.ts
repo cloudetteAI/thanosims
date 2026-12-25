@@ -1,6 +1,7 @@
 import { GLOBAL_ZONES } from "../data/catalog";
 import { defaultResourcePool } from "./resources";
 import type {
+  DifficultyId,
   GlobalZoneId,
   HabitatChassis,
   HeatPresetId,
@@ -24,6 +25,7 @@ export type SetupDraft = {
   charterName: string;
   mandate: MandateId | null;
   heatPreset: HeatPresetId | null;
+  difficulty: DifficultyId | null;
   pool: ResourcePool;
   poolLocked: boolean;
   strategicBetId: string | null;
@@ -44,6 +46,7 @@ export function emptySetupDraft(): SetupDraft {
     charterName: "",
     mandate: null,
     heatPreset: null,
+    difficulty: null,
     pool: defaultResourcePool("global"),
     poolLocked: false,
     strategicBetId: null,
@@ -74,6 +77,7 @@ export function setupStepHints(draft: SetupDraft): string[] {
     if (!draft.charterName.trim()) hints.push("Enter a charter name.");
     if (!draft.mandate) hints.push("Pick a primary mandate.");
     if (!draft.heatPreset) hints.push("Select starting decision heat.");
+    if (!draft.difficulty) hints.push("Select Easy, Medium, or Hard difficulty.");
   }
   if (draft.step === 3) {
     if (!draft.poolLocked) hints.push("Lock the starting resource pool.");

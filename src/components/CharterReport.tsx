@@ -2,6 +2,7 @@ import { mandateLabel } from "../data/charter";
 import { ratingFor, resourceEfficiency } from "../sim/game";
 import { evaluateResources, solvedCount } from "../sim/resources";
 import type { GameState, RadarScores, SimState } from "../types";
+import { difficultyLabel } from "../data/difficulty";
 import { HoloDrawer } from "./HoloDrawer";
 
 type CharterReportProps = {
@@ -9,6 +10,7 @@ type CharterReportProps = {
   sim: SimState;
   game: GameState;
   scores: RadarScores;
+  environment: number;
   onKeepPlaying: () => void;
   onNewGame: () => void;
 };
@@ -18,6 +20,7 @@ export function CharterReport({
   sim,
   game,
   scores,
+  environment,
   onKeepPlaying,
   onNewGame,
 }: CharterReportProps) {
@@ -47,13 +50,18 @@ export function CharterReport({
         {rating}
       </p>
       <p>
-        {game.charterName} closed this review under {mandateLabel(game.mandate)}. Solved {solved}{" "}
-        / 15. Stability {game.stability}. Charter score {game.charterScore}.
+        {game.charterName} closed this review under {mandateLabel(game.mandate)} on{" "}
+        {difficultyLabel(game.difficulty)}. Solved {solved} / 15. Stability {game.stability}.
+        Charter score {game.charterScore}.
       </p>
+      {game.difficulty === "hard" ? (
+        <p className="hard-badge">Hard-mode badge · Pure deduction</p>
+      ) : null}
       <ul className="report-breakdown">
         <li>Happiness {scores.happiness}</li>
         <li>Health {scores.health}</li>
         <li>Investment {scores.investment}</li>
+        <li>Environment {environment}</li>
         <li>Resource efficiency {efficiency}</li>
         <li>{depleted ? "One or more resource lines remain depleted." : "No resource lines are depleted."}</li>
       </ul>

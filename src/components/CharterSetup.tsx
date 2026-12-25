@@ -7,6 +7,7 @@ import {
   WORLD_TYPES,
 } from "../data/catalog";
 import { HEAT_PRESETS, MANDATES, STRATEGIC_BETS } from "../data/charter";
+import { DIFFICULTIES, scaledDefaultPool } from "../data/difficulty";
 import { LIMITS } from "../sim/limits";
 import { defaultResourcePool, formatResource } from "../sim/resources";
 import { setupStepHints, type SetupDraft } from "../sim/setup";
@@ -38,7 +39,9 @@ export function CharterSetup({ draft, onChange, onLaunch }: CharterSetupProps) {
     onChange({
       ...draft,
       worldType,
-      pool: defaultResourcePool(worldType),
+      pool: draft.difficulty
+        ? scaledDefaultPool(worldType, draft.difficulty)
+        : defaultResourcePool(worldType),
       poolLocked: false,
       regionsConfirmed: false,
       regionConfirmed: false,
@@ -293,6 +296,27 @@ export function CharterSetup({ draft, onChange, onLaunch }: CharterSetupProps) {
               {HEAT_PRESETS.find((item) => item.id === draft.heatPreset)?.summary}
             </p>
           ) : null}
+          <div className="option-grid" role="radiogroup" aria-label="Required difficulty">
+            {DIFFICULTIES.map((level) => (
+              <button
+                key={level.id}
+                type="button"
+                role="radio"
+                aria-checked={draft.difficulty === level.id}
+                className={draft.difficulty === level.id ? "option-card selected" : "option-card"}
+                onClick={() =>
+                  patch({
+                    difficulty: level.id,
+                    pool: scaledDefaultPool(draft.worldType ?? "global", level.id),
+                    poolLocked: false,
+                  })
+                }
+              >
+                <span className="option-title">{level.label}</span>
+                <span className="option-summary">{level.summary}</span>
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
 
@@ -325,7 +349,9 @@ export function CharterSetup({ draft, onChange, onLaunch }: CharterSetupProps) {
               className="btn ghost"
               onClick={() =>
                 patch({
-                  pool: defaultResourcePool(draft.worldType ?? "global"),
+                  pool: draft.difficulty
+                    ? scaledDefaultPool(draft.worldType ?? "global", draft.difficulty)
+                    : defaultResourcePool(draft.worldType ?? "global"),
                   poolLocked: false,
                 })
               }

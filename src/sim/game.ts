@@ -29,7 +29,10 @@ import type {
 import { cloneSimState, DEFAULT_SIM_STATE } from "./defaults";
 import { LIMITS } from "./limits";
 import { cloneResourcePool, defaultResourcePool, evaluateResources, solvedCount } from "./resources";
-import { computeScores } from "./scoring";
+import { difficultyShockFactor } from "../data/difficulty";
+import { getWildcard, WILDCARDS, type WildcardChoice } from "../data/wildcards";
+import { computeRedistributionUnlocked, hasPowerRegrid } from "./inventions";
+import { evaluateLogic, liveWorldScores } from "./logic";
 import { clamp } from "./text";
 
 export const TERM_QUARTERS = 12;
@@ -43,6 +46,7 @@ export function defaultGameState(): GameState {
     charterName: "",
     mandate: "happiness",
     heatPreset: "bold",
+    difficulty: "medium",
     strategicBetId: "",
     year: 2030,
     quarter: 1,
@@ -53,11 +57,15 @@ export function defaultGameState(): GameState {
     depletedStreak: 0,
     pendingDispatchId: null,
     usedDispatchIds: [],
+    pendingWildcardId: null,
+    usedWildcardIds: [],
     chronicle: [],
     radarDelta: { ...EMPTY_RADAR },
     sandbox: false,
     reportOpen: false,
     termReviewed: false,
+    clueRequested: false,
+    outageActive: false,
   };
 }
 
@@ -65,6 +73,7 @@ export function cloneGameState(state: GameState): GameState {
   return {
     ...state,
     usedDispatchIds: [...state.usedDispatchIds],
+    usedWildcardIds: [...state.usedWildcardIds],
     chronicle: state.chronicle.map((item) => ({ ...item })),
     radarDelta: { ...state.radarDelta },
   };
@@ -119,7 +128,16 @@ export function scoreOverlay(game: GameState, sim: SimState) {
 }
 
 export function liveScores(sim: SimState, game: GameState): RadarScores {
-  return computeScores(sim, scoreOverlay(game, sim));
+  const world = liveWorldScores(sim, scoreOverlay(game, sim));
+  return {
+    happiness: world.happiness,
+    health: world.health,
+    investment: world.investment,
+  };
+}
+
+export function liveEnvironment(sim: SimState, game: GameState): number {
+  return liveWorldScores(sim, scoreOverlay(game, sim)).environment;
 }
 
 export function computeStability(sim: SimState, game: GameState, scores: RadarScores): number {
@@ -135,7 +153,8 @@ export function computeStability(sim: SimState, game: GameState, scores: RadarSc
   if (resources.depleted) stability -= 10 + game.depletedStreak * 4;
   else if (resources.utilization > 0.88) stability -= 3;
   else stability += 2;
-  if (game.pendingDispatchId) stability -= 2;
+  if (game.pendingDispatchId || game.pendingWildcardId) stability -= 2;
+  if (game.outageActive) stability -= game.difficulty === "hard" ? 8 : game.difficulty === "easy" ? 3 : 5;
   return clamp(stability, 0, 100);
 }
 
@@ -183,10 +202,9 @@ export function resourceEfficiency(sim: SimState): number {
 
 export function shouldOpenReport(sim: SimState, game: GameState): boolean {
   if (!game.launched || game.sandbox || game.termReviewed) return false;
-  const resources = evaluateResources(sim);
-  const victory = solvedCount(sim) === 15 && !resources.depleted;
+  const logic = evaluateLogic(sim, scoreOverlay(game, sim));
   const termDone = game.quartersElapsed >= TERM_QUARTERS;
-  return victory || termDone;
+  return logic.healthy || termDone;
 }
 
 function applyCostToPool(pool: ResourcePool, cost: ResourceCost): ResourcePool {
@@ -227,6 +245,7 @@ export function launchGame(
     charterName: string;
     mandate: MandateId;
     heatPreset: HeatPresetId;
+    difficulty: GameState["difficulty"];
     strategicBetId: string;
   },
 ): { sim: SimState; game: GameState } {
@@ -244,6 +263,7 @@ export function launchGame(
     charterName: input.charterName,
     mandate: input.mandate,
     heatPreset: input.heatPreset,
+    difficulty: input.difficulty,
     strategicBetId: input.strategicBetId,
     year: 2030,
     quarter: 1,
@@ -255,7 +275,7 @@ export function launchGame(
       game,
       "launch",
       "Charter launched",
-      `${input.charterName} opened under ${mandateLabel(input.mandate)} at ${quarterLabel(2030, 1)}.`,
+      `${input.charterName} opened under ${mandateLabel(input.mandate)} on ${input.difficulty} difficulty at ${quarterLabel(2030, 1)}.`,
     ),
   );
   return { sim: launchedSim, game: refreshGameReadouts(launchedSim, game) };
@@ -287,7 +307,7 @@ function shouldTriggerDispatch(sim: SimState, game: GameState): boolean {
 
 export function advanceQuarter(sim: SimState, game: GameState): { sim: SimState; game: GameState; blocked: boolean } {
   if (!game.launched) return { sim, game, blocked: true };
-  if (game.pendingDispatchId) return { sim, game, blocked: true };
+  if (game.pendingDispatchId || game.pendingWildcardId) return { sim, game, blocked: true };
 
   const resources = evaluateResources(sim);
   const solved = solvedCount(sim);
@@ -349,7 +369,18 @@ export function advanceQuarter(sim: SimState, game: GameState): { sim: SimState;
     );
   }
 
-  if (shouldTriggerDispatch(nextSim, nextGame)) {
+  if (shouldTriggerWildcard(nextGame)) {
+    const wildcard = pickWildcard(nextGame);
+    if (wildcard) {
+      nextGame.pendingWildcardId = wildcard.id;
+      nextGame.playing = false;
+      if (wildcard.setsOutage) nextGame.outageActive = true;
+      nextGame = appendChronicle(
+        nextGame,
+        chronicleEntry(nextGame, "wildcard", wildcard.title, wildcard.telemetry),
+      );
+    }
+  } else if (shouldTriggerDispatch(nextSim, nextGame)) {
     const dispatch = pickDispatch(nextSim, nextGame);
     if (dispatch) {
       nextGame.pendingDispatchId = dispatch.id;
@@ -363,6 +394,94 @@ export function advanceQuarter(sim: SimState, game: GameState): { sim: SimState;
     nextGame.playing = false;
   }
   return { sim: nextSim, game: nextGame, blocked: false };
+}
+
+function shouldTriggerWildcard(game: GameState): boolean {
+  if (game.pendingWildcardId || game.pendingDispatchId) return false;
+  if (game.difficulty === "hard") return game.quartersElapsed > 0 && game.quartersElapsed % 2 === 0;
+  if (game.difficulty === "easy") return game.quartersElapsed > 0 && game.quartersElapsed % 4 === 0;
+  return game.quartersElapsed > 0 && game.quartersElapsed % 3 === 0;
+}
+
+function pickWildcard(game: GameState) {
+  const unused = WILDCARDS.filter((item) => !game.usedWildcardIds.includes(item.id));
+  const pool = unused.length > 0 ? unused : WILDCARDS;
+  return pool[game.quartersElapsed % pool.length] ?? null;
+}
+
+export function triggerWildcard(sim: SimState, game: GameState): { sim: SimState; game: GameState; blocked: boolean } {
+  if (!game.launched || game.pendingDispatchId || game.pendingWildcardId) {
+    return { sim, game, blocked: true };
+  }
+  const wildcard = pickWildcard(game);
+  if (!wildcard) return { sim, game, blocked: true };
+  let nextGame = cloneGameState(game);
+  nextGame.pendingWildcardId = wildcard.id;
+  nextGame.playing = false;
+  nextGame.clueRequested = false;
+  if (wildcard.setsOutage) nextGame.outageActive = true;
+  nextGame = appendChronicle(
+    nextGame,
+    chronicleEntry(nextGame, "wildcard", wildcard.title, wildcard.telemetry),
+  );
+  return { sim, game: refreshGameReadouts(sim, nextGame), blocked: false };
+}
+
+export function choiceUnlocked(sim: SimState, choice: WildcardChoice): boolean {
+  if (!choice.counter) return true;
+  if (choice.counter === "power-regrid") return hasPowerRegrid(sim);
+  return computeRedistributionUnlocked(sim);
+}
+
+export function resolveWildcard(
+  sim: SimState,
+  game: GameState,
+  choiceId: string,
+): { sim: SimState; game: GameState } {
+  const wildcard = game.pendingWildcardId ? getWildcard(game.pendingWildcardId) : undefined;
+  const choice = wildcard?.choices.find((item) => item.id === choiceId);
+  if (!wildcard || !choice || !choiceUnlocked(sim, choice)) return { sim, game };
+
+  const shock = difficultyShockFactor(game.difficulty);
+  const nextSim = cloneSimState(sim);
+  const scaled = scaleDispatchCost(
+    {
+      compute: choice.cost.compute * shock,
+      power: choice.cost.power * shock,
+      capital: choice.cost.capital * shock,
+      talent: choice.cost.talent * shock,
+    },
+    nextSim.worldType,
+  );
+  nextSim.resourcePools[nextSim.worldType] = applyCostToPool(
+    nextSim.resourcePools[nextSim.worldType],
+    scaled,
+  );
+
+  let nextGame: GameState = {
+    ...cloneGameState(game),
+    pendingWildcardId: null,
+    usedWildcardIds: game.usedWildcardIds.includes(wildcard.id)
+      ? [...game.usedWildcardIds]
+      : [...game.usedWildcardIds, wildcard.id],
+    radarDelta: {
+      happiness: game.radarDelta.happiness + choice.impact.happiness,
+      health: game.radarDelta.health + choice.impact.health,
+      investment: game.radarDelta.investment + choice.impact.investment,
+    },
+    outageActive: choice.clearsOutage ? false : game.outageActive,
+    clueRequested: false,
+  };
+  nextGame = appendChronicle(
+    nextGame,
+    chronicleEntry(nextGame, "wildcard", wildcard.title, `${choice.label}. ${choice.summary}`),
+  );
+  nextGame = refreshGameReadouts(nextSim, nextGame);
+  if (shouldOpenReport(nextSim, nextGame)) {
+    nextGame.reportOpen = true;
+    nextGame.playing = false;
+  }
+  return { sim: nextSim, game: nextGame };
 }
 
 export function resolveDispatch(

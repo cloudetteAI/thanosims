@@ -6,6 +6,10 @@ export type RadarScores = {
   investment: number;
 };
 
+export type WorldScores = RadarScores & {
+  environment: number;
+};
+
 export type CoreResourceId = "compute" | "power" | "capital" | "talent";
 
 export type ResourceCategory = CoreResourceId | "general";
@@ -130,6 +134,43 @@ export type InfraToggles = {
   openTradeCorridors: boolean;
 };
 
+export type GovernanceModel =
+  | "state-owned"
+  | "municipal-coop"
+  | "public-private"
+  | "open-commons";
+
+export type InventionTarget =
+  | "power-regrid"
+  | "compute-redistribution"
+  | "environment"
+  | "health-care"
+  | "food-water";
+
+export type InventionGains = {
+  powerEfficiency: number;
+  computeEfficiency: number;
+  capacity: ResourceCost;
+  environment: number;
+  happiness: number;
+  health: number;
+  investment: number;
+};
+
+export type Invention = {
+  id: string;
+  name: string;
+  description: string;
+  governance: GovernanceModel;
+  target: InventionTarget;
+  rdCost: ResourceCost;
+  gains: InventionGains;
+  blueprintId: string | null;
+  custom: boolean;
+};
+
+export type ComputeShares = Record<DomainId, number>;
+
 export type SimState = {
   worldType: WorldTypeId;
   customWorldDesc: string;
@@ -156,6 +197,8 @@ export type SimState = {
   responseOverrides: Record<string, ResponseOverride>;
   customResponses: Record<string, ScenarioResponse[]>;
   resourcePools: ResourcePools;
+  inventions: Invention[];
+  computeShares: ComputeShares;
 };
 
 export type RenditionSnapshot = {
@@ -170,6 +213,8 @@ export type RenditionSnapshot = {
 
 export type ScoreTone = "success" | "warning" | "danger" | "neutral";
 
+export type DifficultyId = "easy" | "medium" | "hard";
+
 export type MandateId = "happiness" | "health" | "investment";
 
 export type HeatPresetId = "measured" | "bold" | "aggressive";
@@ -178,7 +223,15 @@ export type CharterRating = "S" | "A" | "B" | "C" | "D";
 
 export type QuarterIndex = 1 | 2 | 3 | 4;
 
-export type ChronicleKind = "launch" | "quarter" | "scenario" | "dispatch" | "crisis" | "review";
+export type ChronicleKind =
+  | "launch"
+  | "quarter"
+  | "scenario"
+  | "dispatch"
+  | "crisis"
+  | "review"
+  | "invention"
+  | "wildcard";
 
 export type ChronicleEntry = {
   id: string;
@@ -194,6 +247,7 @@ export type GameState = {
   charterName: string;
   mandate: MandateId;
   heatPreset: HeatPresetId;
+  difficulty: DifficultyId;
   strategicBetId: string;
   year: number;
   quarter: QuarterIndex;
@@ -204,9 +258,13 @@ export type GameState = {
   depletedStreak: number;
   pendingDispatchId: string | null;
   usedDispatchIds: string[];
+  pendingWildcardId: string | null;
+  usedWildcardIds: string[];
   chronicle: ChronicleEntry[];
   radarDelta: RadarScores;
   sandbox: boolean;
   reportOpen: boolean;
   termReviewed: boolean;
+  clueRequested: boolean;
+  outageActive: boolean;
 };

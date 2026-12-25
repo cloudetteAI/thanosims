@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CharterSetup } from "./components/CharterSetup";
+import { LogicPanel } from "./components/LogicPanel";
+import { WildcardModal } from "./components/WildcardModal";
 import { CharterReport } from "./components/CharterReport";
 import { ChroniclePanel } from "./components/ChroniclePanel";
 import { CommandDeck, type CommandTabId } from "./components/CommandDeck";
@@ -35,13 +37,18 @@ import {
   crisisActive,
   defaultGameState,
   launchGame,
+  liveEnvironment,
   liveScores,
   PLAY_CADENCE_MS,
   refreshGameReadouts,
   resetToSetup,
   resolveDispatch,
+  resolveWildcard,
   shouldOpenReport,
+  triggerWildcard,
 } from "./sim/game";
+import { buildBlueprint, buildCustomInvention, computeRedistributionUnlocked } from "./sim/inventions";
+import { evaluateLogic } from "./sim/logic";
 import { canAdvanceSetup, emptySetupDraft, type SetupDraft } from "./sim/setup";
 import { LIMITS } from "./sim/limits";
 import {
@@ -120,10 +127,13 @@ export default function App() {
     [game, sim],
   );
   const scores = useMemo(() => liveScores(sim, liveGame), [sim, liveGame]);
+  const environment = useMemo(() => liveEnvironment(sim, liveGame), [sim, liveGame]);
+  const logic = useMemo(() => evaluateLogic(sim), [sim]);
   const resources = useMemo(() => evaluateResources(sim), [sim]);
   const solved = solvedCount(sim);
   const inSetup = !liveGame.launched;
-  const turnBlocked = Boolean(liveGame.pendingDispatchId) || liveGame.reportOpen;
+  const turnBlocked =
+    Boolean(liveGame.pendingDispatchId) || Boolean(liveGame.pendingWildcardId) || liveGame.reportOpen;
   const selectedCompute = getOption(COMPUTE_OPTIONS, sim.computeId);
   const selectedNetwork = getOption(NETWORK_OPTIONS, sim.networkId);
   const baseline = renditions.find((item) => item.id === baselineId) ?? renditions[0] ?? null;
@@ -498,7 +508,7 @@ export default function App() {
 
   const handleLaunch = () => {
     if (!canAdvanceSetup(setup) || setup.step !== 3) return;
-    if (!setup.worldType || !setup.mandate || !setup.heatPreset || !setup.strategicBetId) return;
+    if (!setup.worldType || !setup.mandate || !setup.heatPreset || !setup.difficulty || !setup.strategicBetId) return;
     const charterName = sanitizeText(setup.charterName, LIMITS.charterName).trim();
     if (!charterName) return;
 
@@ -522,6 +532,7 @@ export default function App() {
       charterName,
       mandate: setup.mandate,
       heatPreset: setup.heatPreset,
+      difficulty: setup.difficulty,
       strategicBetId: setup.strategicBetId,
     });
     setSim(launched.sim);
@@ -534,9 +545,11 @@ export default function App() {
     const result = advanceQuarter(simRef.current, gameRef.current);
     if (result.blocked) {
       setStatus(
-        gameRef.current.pendingDispatchId
-          ? "Resolve the 2030 Dispatch before advancing another quarter."
-          : "The charter cannot advance right now.",
+        gameRef.current.pendingWildcardId
+          ? "Resolve the unexpected wildcard before advancing another quarter."
+          : gameRef.current.pendingDispatchId
+            ? "Resolve the 2030 Dispatch before advancing another quarter."
+            : "The charter cannot advance right now.",
       );
       return;
     }
@@ -558,6 +571,58 @@ export default function App() {
     setSim(result.sim);
     setGame(result.game);
     setStatus("Dispatch resolved. The charter can advance again.");
+  };
+
+  const handleTriggerWildcard = () => {
+    const result = triggerWildcard(simRef.current, gameRef.current);
+    if (result.blocked) {
+      setStatus("Resolve the open event before triggering another wildcard.");
+      return;
+    }
+    setGame(result.game);
+    setStatus("Unexpected wildcard triggered.");
+  };
+
+  const handleWildcardChoice = (choiceId: string) => {
+    const result = resolveWildcard(simRef.current, gameRef.current, choiceId);
+    setSim(result.sim);
+    setGame(result.game);
+    setStatus("Wildcard resolved. The charter can advance again.");
+  };
+
+  const handleBuildBlueprint = (blueprintId: string) => {
+    const next = buildBlueprint(sim, blueprintId);
+    if (!next) {
+      setStatus("That invention is already built or the lab is at capacity.");
+      return;
+    }
+    setSim(next);
+    setGame((prev) =>
+      appendChronicle(
+        prev,
+        chronicleEntry(prev, "invention", "Invention built", blueprintId),
+      ),
+    );
+    setStatus("Invention built. Standing gains are now live.");
+  };
+
+  const handleBuildCustom = (draft: {
+    name: string;
+    description: string;
+    governance: import("./types").GovernanceModel;
+    target: import("./types").InventionTarget;
+    rdCost: ResourceCost;
+  }) => {
+    const next = buildCustomInvention(sim, draft);
+    if (!next) {
+      setStatus("Enter an invention name before building.");
+      return;
+    }
+    setSim(next);
+    setGame((prev) =>
+      appendChronicle(prev, chronicleEntry(prev, "invention", "Custom invention built", draft.name)),
+    );
+    setStatus(`Built “${draft.name}”.`);
   };
 
   const toggleZone = (zoneId: GlobalZoneId) => {
@@ -789,6 +854,8 @@ export default function App() {
           blocked={turnBlocked}
           onPlayPause={handlePlayPause}
           onNextQuarter={handleNextQuarter}
+          onTriggerWildcard={handleTriggerWildcard}
+          onOpenLab={() => setActiveTab("inventions")}
         />
 
         <ScopeSelector worldType={sim.worldType} onChange={handleWorldType} />
@@ -804,6 +871,7 @@ export default function App() {
 
         <KpiStrip
           scores={scores}
+          environment={environment}
           heat={sim.heat}
           strained={resources.depleted}
           onOpenHeat={() => {
@@ -816,6 +884,15 @@ export default function App() {
           evaluation={resources}
           compact
           onCustomize={openResources}
+          computeLocked={!computeRedistributionUnlocked(sim)}
+        />
+
+        <LogicPanel
+          logic={logic}
+          sim={sim}
+          difficulty={liveGame.difficulty}
+          clueRequested={liveGame.clueRequested}
+          onClue={() => setGame((prev) => ({ ...prev, clueRequested: true }))}
         />
 
         <section className="live-grid">
@@ -847,7 +924,8 @@ export default function App() {
                 solvedCount: solved,
                 stability: liveGame.stability,
                 strained: resources.depleted,
-                crisis: crisisActive(liveGame),
+                crisis: crisisActive(liveGame) || liveGame.outageActive,
+                wildcardActive: Boolean(liveGame.pendingWildcardId) || liveGame.outageActive,
                 thriving:
                   !resources.depleted &&
                   scores.happiness >= 70 &&
@@ -990,6 +1068,14 @@ export default function App() {
             setCompareIds([]);
             setStatus("Saved renditions cleared from this browser.");
           }}
+          onBuildBlueprint={handleBuildBlueprint}
+          onBuildCustom={handleBuildCustom}
+          onComputeShare={(domainId, value) =>
+            setSim((prev) => ({
+              ...prev,
+              computeShares: { ...prev.computeShares, [domainId]: value },
+            }))
+          }
         />
           </>
         )}
@@ -1069,11 +1155,22 @@ export default function App() {
         onChoose={handleDispatchChoice}
       />
 
+      <WildcardModal
+        wildcardId={liveGame.launched ? liveGame.pendingWildcardId : null}
+        worldType={sim.worldType}
+        difficulty={liveGame.difficulty}
+        sim={sim}
+        clueRequested={liveGame.clueRequested}
+        onClue={() => setGame((prev) => ({ ...prev, clueRequested: true }))}
+        onChoose={handleWildcardChoice}
+      />
+
       <CharterReport
         open={liveGame.launched && liveGame.reportOpen}
         sim={sim}
         game={liveGame}
         scores={scores}
+        environment={environment}
         onKeepPlaying={() =>
           setGame((prev) => ({
             ...prev,

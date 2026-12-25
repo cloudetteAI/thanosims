@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { DOMAIN_TAB_ORDER, DOMAINS, getDomain, getOption } from "../data/catalog";
 import { SCENARIOS } from "../data/scenarios";
+import { previewResponse, scenarioLogicNotes } from "../sim/logic";
 import {
   evaluateResources,
   findResponse,
@@ -52,6 +54,7 @@ export function ScenarioBoard({
   onTwistChange,
   onBoostChange,
 }: ScenarioBoardProps) {
+  const [preview, setPreview] = useState<{ scenarioId: string; responseId: string } | null>(null);
   const evaluation = evaluateResources(sim);
   const solved = solvedCount(sim);
   const visible = SCENARIOS.filter((scenario) => {
@@ -159,6 +162,11 @@ export function ScenarioBoard({
               </div>
               <h3>{scenario.title}</h3>
               <p className="section-copy">{scenario.problem}</p>
+              {scenarioLogicNotes(scenario.id).map((note) => (
+                <p key={note} className="logic-note">
+                  {note}
+                </p>
+              ))}
               {solvedScenario && active ? (
                 <p className="impact-line">
                   Active response: {active.label}. Cost {formatCost(active.cost)}. Impact{" "}
@@ -179,7 +187,7 @@ export function ScenarioBoard({
                       <button
                         type="button"
                         className="response-select"
-                        onClick={() => onSolve(scenario.id, response.id)}
+                        onClick={() => setPreview({ scenarioId: scenario.id, responseId: response.id })}
                       >
                         <span className="response-stance">
                           {response.stance} · {customized ? "Customized" : "Default"}
@@ -190,6 +198,17 @@ export function ScenarioBoard({
                           {formatCost(response.cost)} · {formatImpact(response.impact)}
                         </span>
                       </button>
+                      {preview?.scenarioId === scenario.id && preview.responseId === response.id ? (
+                        <RipplePreview
+                          sim={sim}
+                          scenarioId={scenario.id}
+                          responseId={response.id}
+                          onCommit={() => {
+                            onSolve(scenario.id, response.id);
+                            setPreview(null);
+                          }}
+                        />
+                      ) : null}
                       <button
                         type="button"
                         className="btn ghost"
@@ -273,6 +292,45 @@ export function ScenarioBoard({
         onTwistChange={onTwistChange}
         onBoostChange={onBoostChange}
       />
+    </div>
+  );
+}
+
+function RipplePreview({
+  sim,
+  scenarioId,
+  responseId,
+  onCommit,
+}: {
+  sim: SimState;
+  scenarioId: string;
+  responseId: string;
+  onCommit: () => void;
+}) {
+  const ripple = previewResponse(sim, scenarioId, responseId);
+  if (!ripple) return null;
+  return (
+    <div className="ripple-preview">
+      <p className="section-kicker">RIPPLE PREVIEW // BEFORE COMMIT</p>
+      <p>
+        After commit: HAP {ripple.scores.happiness} · HLT {ripple.scores.health} · INV{" "}
+        {ripple.scores.investment} · ENV {ripple.environment}
+      </p>
+      <p>
+        Remaining COMPUTE {Math.round(ripple.remaining.compute)} · POWER{" "}
+        {Math.round(ripple.remaining.power)} · CAPITAL {Math.round(ripple.remaining.capital)} ·
+        TALENT {Math.round(ripple.remaining.talent)}
+        {ripple.depleted ? " · would deplete a resource" : ""}
+      </p>
+      {ripple.newlyOpened.length > 0 ? (
+        <p className="logic-note">Would open: {ripple.newlyOpened.join("; ")}</p>
+      ) : null}
+      {ripple.newlyCleared.length > 0 ? (
+        <p className="logic-note">Would clear: {ripple.newlyCleared.join("; ")}</p>
+      ) : null}
+      <button type="button" className="btn primary" onClick={onCommit}>
+        Commit response
+      </button>
     </div>
   );
 }

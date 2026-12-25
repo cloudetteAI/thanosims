@@ -14,15 +14,27 @@ import {
 import { DEFAULT_RESPONSE_IDS, SCENARIO_IDS, SCENARIOS } from "../data/scenarios";
 import { HEAT_PRESET_IDS, MANDATE_IDS, STRATEGIC_BET_IDS } from "../data/charter";
 import { DISPATCH_IDS } from "../data/dispatches";
+import { isDifficultyId } from "../data/difficulty";
+import { WILDCARD_IDS } from "../data/wildcards";
+import {
+  BLUEPRINT_IDS,
+  GOVERNANCE_IDS,
+  INVENTION_TARGET_IDS,
+} from "../data/inventions";
 import type {
   BorderPoint,
   ChronicleEntry,
   ChronicleKind,
   ComputeId,
+  ComputeShares,
   DeckMode,
   DeckModes,
   DomainId,
   DomainSelections,
+  GovernanceModel,
+  Invention,
+  InventionGains,
+  InventionTarget,
   BorderOpenness,
   GameState,
   GlobalZoneId,
@@ -51,6 +63,7 @@ import {
   cloneSimState,
   DEFAULT_DECK_MODES,
   DEFAULT_INFRA,
+  DEFAULT_COMPUTE_SHARES,
   DEFAULT_SIM_STATE,
   defaultScenarioProgress,
 } from "./defaults";
@@ -478,7 +491,88 @@ export function parseSimState(value: unknown): SimState | null {
     scenarioProgress: parseScenarioProgress(value.scenarioProgress, customResponses),
     responseOverrides: parseResponseOverrides(value.responseOverrides, customResponses),
     resourcePools: parseResourcePools(value.resourcePools),
+    inventions: parseInventions(value.inventions),
+    computeShares: parseComputeShares(value.computeShares),
   };
+}
+
+function isGovernance(value: unknown): value is GovernanceModel {
+  return typeof value === "string" && GOVERNANCE_IDS.includes(value as GovernanceModel);
+}
+
+function isInventionTarget(value: unknown): value is InventionTarget {
+  return typeof value === "string" && INVENTION_TARGET_IDS.includes(value as InventionTarget);
+}
+
+function parseGains(value: unknown): InventionGains {
+  const fallback: InventionGains = {
+    powerEfficiency: 0,
+    computeEfficiency: 0,
+    capacity: { compute: 0, power: 0, capital: 0, talent: 0 },
+    environment: 0,
+    happiness: 0,
+    health: 0,
+    investment: 0,
+  };
+  if (!isRecord(value)) return fallback;
+  const capacity = isRecord(value.capacity) ? value.capacity : {};
+  return {
+    powerEfficiency: clampNumber(value.powerEfficiency, 0, 0, 0.4),
+    computeEfficiency: clampNumber(value.computeEfficiency, 0, 0, 0.3),
+    capacity: {
+      compute: clampNumber(capacity.compute, 0, 0, LIMITS.maxResourceCapacity),
+      power: clampNumber(capacity.power, 0, 0, LIMITS.maxResourceCapacity),
+      capital: clampNumber(capacity.capital, 0, 0, LIMITS.maxResourceCapacity),
+      talent: clampNumber(capacity.talent, 0, 0, LIMITS.maxResourceCapacity),
+    },
+    environment: clampNumber(value.environment, 0, -20, 30),
+    happiness: clampNumber(value.happiness, 0, -20, 20),
+    health: clampNumber(value.health, 0, -20, 20),
+    investment: clampNumber(value.investment, 0, -20, 20),
+  };
+}
+
+function parseInventions(value: unknown): Invention[] {
+  if (!Array.isArray(value)) return [];
+  const next: Invention[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    if (typeof item.id !== "string" || item.id.length === 0 || item.id.length > 80) continue;
+    if (typeof item.name !== "string" || !isGovernance(item.governance) || !isInventionTarget(item.target)) {
+      continue;
+    }
+    const name = sanitizeText(item.name, LIMITS.inventionName).trim();
+    if (!name) continue;
+    const blueprintId =
+      typeof item.blueprintId === "string" && BLUEPRINT_IDS.includes(item.blueprintId)
+        ? item.blueprintId
+        : null;
+    next.push({
+      id: item.id,
+      name,
+      description:
+        typeof item.description === "string"
+          ? sanitizeText(item.description, LIMITS.inventionDesc)
+          : "",
+      governance: item.governance,
+      target: item.target,
+      rdCost: parseCost(item.rdCost, { compute: 0, power: 0, capital: 0, talent: 0 }),
+      gains: parseGains(item.gains),
+      blueprintId,
+      custom: item.custom === true || blueprintId === null,
+    });
+    if (next.length >= LIMITS.maxInventions) break;
+  }
+  return next;
+}
+
+function parseComputeShares(value: unknown): ComputeShares {
+  const next = { ...DEFAULT_COMPUTE_SHARES };
+  if (!isRecord(value)) return next;
+  for (const domainId of DOMAIN_IDS) {
+    next[domainId] = parsePercent(value[domainId], next[domainId], 0, 100);
+  }
+  return next;
 }
 
 function parseRendition(value: unknown): RenditionSnapshot | null {
@@ -585,7 +679,9 @@ function isChronicleKind(value: unknown): value is ChronicleKind {
     value === "scenario" ||
     value === "dispatch" ||
     value === "crisis" ||
-    value === "review"
+    value === "review" ||
+    value === "invention" ||
+    value === "wildcard"
   );
 }
 
@@ -618,6 +714,7 @@ export function parseGameState(value: unknown): GameState | null {
   const charterName = sanitizeText(value.charterName, LIMITS.charterName).trim();
   if (!charterName) return null;
   if (!isMandate(value.mandate) || !isHeatPreset(value.heatPreset)) return null;
+  const difficulty = isDifficultyId(value.difficulty) ? value.difficulty : "medium";
   if (typeof value.strategicBetId !== "string" || !STRATEGIC_BET_IDS.includes(value.strategicBetId)) {
     return null;
   }
@@ -635,12 +732,22 @@ export function parseGameState(value: unknown): GameState | null {
     typeof value.pendingDispatchId === "string" && DISPATCH_IDS.includes(value.pendingDispatchId)
       ? value.pendingDispatchId
       : null;
+  const usedWildcardIds = Array.isArray(value.usedWildcardIds)
+    ? value.usedWildcardIds.filter(
+        (item): item is string => typeof item === "string" && WILDCARD_IDS.includes(item),
+      )
+    : [];
+  const pendingWildcardId =
+    typeof value.pendingWildcardId === "string" && WILDCARD_IDS.includes(value.pendingWildcardId)
+      ? value.pendingWildcardId
+      : null;
 
   return {
     launched: true,
     charterName,
     mandate: value.mandate,
     heatPreset: value.heatPreset,
+    difficulty,
     strategicBetId: value.strategicBetId,
     year: Math.max(2030, Math.min(2040, Math.round(value.year))),
     quarter: value.quarter,
@@ -651,6 +758,8 @@ export function parseGameState(value: unknown): GameState | null {
     depletedStreak: parsePercent(value.depletedStreak, 0, 0, 40),
     pendingDispatchId,
     usedDispatchIds,
+    pendingWildcardId,
+    usedWildcardIds,
     chronicle: parseChronicle(value.chronicle),
     radarDelta: {
       happiness: clampNumber(radarDelta.happiness, 0, -40, 40),
@@ -660,6 +769,8 @@ export function parseGameState(value: unknown): GameState | null {
     sandbox: value.sandbox === true,
     reportOpen: value.reportOpen === true,
     termReviewed: value.termReviewed === true,
+    clueRequested: value.clueRequested === true,
+    outageActive: value.outageActive === true,
   };
 }
 

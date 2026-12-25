@@ -4,9 +4,15 @@ type ResourceMeterProps = {
   evaluation: ResourceEvaluation;
   compact?: boolean;
   onCustomize?: () => void;
+  computeLocked?: boolean;
 };
 
-export function ResourceMeter({ evaluation, compact = false, onCustomize }: ResourceMeterProps) {
+export function ResourceMeter({
+  evaluation,
+  compact = false,
+  onCustomize,
+  computeLocked = false,
+}: ResourceMeterProps) {
   const utilizationPct = Math.round(evaluation.utilization * 100);
 
   return (
@@ -59,6 +65,11 @@ export function ResourceMeter({ evaluation, compact = false, onCustomize }: Reso
                 </p>
               ) : line.depleted ? (
                 <p className="resource-deficit">Fully drained</p>
+              ) : null}
+              {computeLocked && line.id === "compute" ? (
+                <p className="resource-lock">
+                  Invent a Compute Redistribution solution in the Invention Lab to unlock
+                </p>
               ) : null}
             </div>
           );

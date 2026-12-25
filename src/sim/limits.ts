@@ -25,6 +25,9 @@ export const LIMITS = {
   maxImpact: 20,
   charterName: 48,
   maxChronicle: 48,
+  inventionName: 48,
+  inventionDesc: 160,
+  maxInventions: 12,
 } as const;
 
 export const STORAGE_KEYS = {
