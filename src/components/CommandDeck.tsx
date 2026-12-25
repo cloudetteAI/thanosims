@@ -26,18 +26,21 @@ import type {
   RenditionSnapshot,
   SimState,
 } from "../types";
+import { ComputeRedistribution } from "./ComputeRedistribution";
 import { HeatSlider } from "./HeatSlider";
+import { InventionLab } from "./InventionLab";
 import { ScenarioBoard, type ScenarioStatusFilter } from "./ScenarioBoard";
 import { ScopeControls } from "./ScopeControls";
 import { ToggleSwitch } from "./ToggleSwitch";
 import type { BorderTool } from "./WorldCanvas";
 
-export type CommandTabId = "scope" | "compute" | "domains" | "telemetry";
+export type CommandTabId = "scope" | "compute" | "domains" | "inventions" | "telemetry";
 
 const TABS: Array<{ id: CommandTabId; label: string; short: string }> = [
   { id: "scope", label: "Scope & Boundaries", short: "Scope" },
   { id: "compute", label: "Compute & Heat", short: "Compute" },
   { id: "domains", label: "World Domains", short: "Domains" },
+  { id: "inventions", label: "Invention Lab", short: "Invent" },
   { id: "telemetry", label: "Telemetry Table", short: "Table" },
 ];
 
@@ -94,6 +97,15 @@ type CommandDeckProps = {
   onSetBaseline: (id: string) => void;
   onToggleCompare: (id: string) => void;
   onClearRenditions: () => void;
+  onBuildBlueprint: (blueprintId: string) => void;
+  onBuildCustom: (draft: {
+    name: string;
+    description: string;
+    governance: import("../types").GovernanceModel;
+    target: import("../types").InventionTarget;
+    rdCost: import("../types").ResourceCost;
+  }) => void;
+  onComputeShare: (domainId: DomainId, value: number) => void;
 };
 
 function formatDelta(value: number): string {
@@ -185,6 +197,9 @@ export function CommandDeck({
   onSetBaseline,
   onToggleCompare,
   onClearRenditions,
+  onBuildBlueprint,
+  onBuildCustom,
+  onComputeShare,
 }: CommandDeckProps) {
   const rows = telemetryRows(sim);
   const solved = solvedCount(sim);
@@ -314,6 +329,17 @@ export function CommandDeck({
               onChange={(value) => onInfra("privacyEnclaves", value)}
             />
           </div>
+          <ComputeRedistribution
+            sim={sim}
+            onShare={onComputeShare}
+            onOpenLab={() => onTabChange("inventions")}
+          />
+        </div>
+      ) : null}
+
+      {activeTab === "inventions" ? (
+        <div role="tabpanel" id="panel-inventions" aria-labelledby="tab-inventions">
+          <InventionLab sim={sim} onBuildBlueprint={onBuildBlueprint} onBuildCustom={onBuildCustom} />
         </div>
       ) : null}
 

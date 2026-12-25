@@ -272,8 +272,8 @@ export const BORDER_OPENNESS: Array<{
 ];
 
 export const HABITAT_CHASSIS: Array<{ id: HabitatChassis; label: string; summary: string }> = [
-  { id: "spaceship", label: "Spaceship", summary: "Sleek 2030 hull with a living cutaway." },
-  { id: "silo", label: "Subterranean Silo", summary: "Hardened vertical habitat with stacked decks." },
+  { id: "spaceship", label: "Arcology", summary: "Closed-loop civic hull with a living cutaway." },
+  { id: "silo", label: "Lunar Silo", summary: "Hardened vertical habitat with stacked decks." },
   { id: "orbital", label: "Orbital Station", summary: "Ring station with modular civic compartments." },
 ];
 

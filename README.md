@@ -1,10 +1,12 @@
 # Clean Slate World Simulator (Beta)
 
-A standalone, mobile-first world simulator. Remix today's resources across world type, compute, networking, decision heat, and six civic domains, then watch Happiness, Health, and Investment radars respond.
+A standalone, mobile-first 2030 strategy game. Complete a required World Charter, then run a SimCity-style quarter loop: solve domain scenarios, resolve advisor dispatches, and keep Happiness, Health, Investment, and the resource pool in balance.
 
 ## What you can do
 
-- Choose exactly one emulation scope up front: Global (The World), Isolated Country / Region, or Custom / Isolated Use Case.
+- On a fresh session, complete the required three-step World Charter before the live simulation opens. Scope, doctrine, starting heat, resource lock, and one strategic bet are all required.
+- After launch, use the 2030 Q1 clock to Play, Pause, or advance Next Quarter. Reloads return to the live charter until New Game is chosen.
+- Choose exactly one emulation scope: Global, Country, or Habitat.
 - Tap the Active Emulation bar or its Customize button to open a world-specific pop-out: seal global regions, pick a country and border, or retask habitat decks. The same controls stay in sync on the Scope & Boundaries tab.
 - Tap the Heat tile to open a focused decision-heat pop-out with Measured, Bold, and Aggressive presets.
 - Watch the live holographic viewport immediately below that selector: a rotatable globe with sealable zones, a cartographic region map with preset or drawn borders, or a spaceship / silo / orbital cutaway with editable decks.

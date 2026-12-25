@@ -79,6 +79,12 @@ export function drawScopeHud(
   population: number,
   frame: number,
   heat: number,
+  extras?: {
+    solvedCount?: number;
+    stability?: number;
+    strained?: boolean;
+    crisis?: boolean;
+  },
 ): void {
   const compact = width < 420;
   const pace = 0.4 + heat / 120;
@@ -91,14 +97,22 @@ export function drawScopeHud(
   ctx.fillRect(0, scanY - 16, width, 32);
 
   const hudWidth = Math.min(width - 24, compact ? width - 24 : 380);
-  const lifeSigns =
-    scores.happiness >= 70 && scores.health >= 70
-      ? "LIFE SIGNS // NOMINAL"
-      : "LIFE SIGNS // WATCH";
+  const lifeSigns = extras?.crisis
+    ? "LIFE SIGNS // CRISIS"
+    : extras?.strained
+      ? "LIFE SIGNS // STRAIN"
+      : scores.happiness >= 70 && scores.health >= 70
+        ? "LIFE SIGNS // NOMINAL"
+        : "LIFE SIGNS // WATCH";
+  const hudHeight = extras?.solvedCount !== undefined ? 78 : 64;
   ctx.fillStyle = "rgba(8, 20, 38, 0.78)";
-  roundRect(ctx, 12, 12, hudWidth, 64, 2);
+  roundRect(ctx, 12, 12, hudWidth, hudHeight, 2);
   ctx.fill();
-  ctx.strokeStyle = "rgba(0, 229, 255, 0.55)";
+  ctx.strokeStyle = extras?.crisis
+    ? "rgba(251, 113, 133, 0.85)"
+    : extras?.strained
+      ? "rgba(245, 185, 66, 0.85)"
+      : "rgba(0, 229, 255, 0.55)";
   ctx.stroke();
   ctx.fillStyle = "#00e5ff";
   ctx.font = "700 11px ui-monospace, monospace";
@@ -111,8 +125,20 @@ export function drawScopeHud(
     22,
     44,
   );
-  ctx.fillStyle = "#86efac";
+  ctx.fillStyle = extras?.crisis ? "#fb7185" : extras?.strained ? "#f5b942" : "#86efac";
   ctx.fillText(ellipsize(ctx, lifeSigns, hudWidth - 20), 22, 60);
+  if (extras?.solvedCount !== undefined) {
+    ctx.fillStyle = "#7dd3fc";
+    ctx.fillText(
+      ellipsize(
+        ctx,
+        `SOLVED ${extras.solvedCount} / 15  ·  STABILITY ${Math.round(extras.stability ?? 0)}`,
+        hudWidth - 20,
+      ),
+      22,
+      74,
+    );
+  }
 
   ctx.fillStyle = "rgba(0, 229, 255, 0.7)";
   ctx.font = "600 9px ui-monospace, monospace";

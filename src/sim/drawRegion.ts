@@ -1,6 +1,7 @@
 import { REGION_PRESETS } from "../data/catalog";
 import type { BorderPoint, DomainId } from "../types";
 import { drawBackdrop, drawScopeHud } from "./canvasChrome";
+import { drawViewportStrain, thrivingGlow } from "./viewportFx";
 import { drawCitizens, lifeFactor, makeCitizen, type CitizenSpec } from "./citizens";
 import { activeRegionPolygon, pointInPolygon, polygonCentroid } from "./geography";
 import type { WorldDrawState, WorldHit } from "./worldTypes";
@@ -68,9 +69,9 @@ export function drawRegion(
   const polygon = activeRegionPolygon(state.regionPreset, state.customBorder, state.borderClosed);
   const closed = state.regionPreset !== "custom-drawn" || state.borderClosed;
   drawPolygon(ctx, polygon, width, height, closed);
-  ctx.fillStyle = "rgba(14, 48, 62, 0.55)";
+  ctx.fillStyle = state.thriving ? "rgba(16, 78, 68, 0.62)" : "rgba(14, 48, 62, 0.55)";
   if (closed) ctx.fill();
-  ctx.strokeStyle = "#7dd3fc";
+  ctx.strokeStyle = thrivingGlow(state);
   ctx.lineWidth = 2;
   ctx.stroke();
 
@@ -92,7 +93,7 @@ export function drawRegion(
   }
 
   const hits: WorldHit[] = [];
-  const vitality = lifeFactor(state.scores.happiness, state.scores.health);
+  const vitality = lifeFactor(state.scores.happiness, state.scores.health) * (state.crisis ? 0.45 : state.strained ? 0.7 : 1);
   const people: CitizenSpec[] = [];
   const centroid = polygonCentroid(polygon);
 
@@ -155,6 +156,7 @@ export function drawRegion(
       : (REGION_PRESETS.find((preset) => preset.id === state.regionPreset)?.label ?? "REGION"))
   ).toUpperCase();
   const population = Math.round(180000 + state.scores.happiness * 1200 + state.scores.health * 900);
+  drawViewportStrain(ctx, width, height, frame, state);
   drawScopeHud(
     ctx,
     width,
@@ -164,6 +166,12 @@ export function drawRegion(
     population,
     frame,
     state.heat,
+    {
+      solvedCount: state.solvedCount,
+      stability: state.stability,
+      strained: state.strained,
+      crisis: state.crisis,
+    },
   );
 
   return hits;

@@ -1,6 +1,7 @@
 import { GLOBAL_ZONES } from "../data/catalog";
 import type { GlobalZoneId } from "../types";
 import { drawBackdrop, drawScopeHud } from "./canvasChrome";
+import { drawViewportStrain, thrivingGlow } from "./viewportFx";
 import { drawCitizens, lifeFactor, makeCitizen, type CitizenSpec } from "./citizens";
 import {
   LANDMASSES,
@@ -148,8 +149,8 @@ export function drawGlobe(
       ctx,
       land.ring,
       view,
-      closed ? "rgba(40, 18, 16, 0.72)" : "rgba(34, 92, 78, 0.78)",
-      closed ? "rgba(251, 113, 133, 0.95)" : "rgba(125, 211, 252, 0.85)",
+      closed ? "rgba(40, 18, 16, 0.72)" : state.thriving ? "rgba(22, 110, 88, 0.86)" : "rgba(34, 92, 78, 0.78)",
+      closed ? "rgba(251, 113, 133, 0.95)" : thrivingGlow(state),
       closed ? 1.8 : 1.2,
     );
   }
@@ -173,7 +174,7 @@ export function drawGlobe(
     ctx.fillText("SEALED", point.x, point.y - pulse - 12);
   }
 
-  const vitality = lifeFactor(state.scores.happiness, state.scores.health);
+  const vitality = lifeFactor(state.scores.happiness, state.scores.health) * (state.crisis ? 0.45 : state.strained ? 0.7 : 1);
   const people: CitizenSpec[] = [];
   ZONE_HUBS.forEach((hub, index) => {
     if (state.closedZones.includes(hub.zone)) return;
@@ -222,6 +223,7 @@ export function drawGlobe(
   const population = Math.round(
     (820 + state.scores.happiness * 9 + state.scores.health * 7) * (open / 6) * 18,
   );
+  drawViewportStrain(ctx, width, height, frame, state);
   drawScopeHud(
     ctx,
     width,
@@ -231,6 +233,12 @@ export function drawGlobe(
     population,
     frame,
     state.heat,
+    {
+      solvedCount: state.solvedCount,
+      stability: state.stability,
+      strained: state.strained,
+      crisis: state.crisis,
+    },
   );
 
   return { hits, globe: view };

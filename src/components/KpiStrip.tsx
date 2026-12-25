@@ -3,16 +3,18 @@ import type { RadarScores } from "../types";
 
 type KpiStripProps = {
   scores: RadarScores;
+  environment: number;
   heat: number;
   strained?: boolean;
   onOpenHeat: () => void;
 };
 
-export function KpiStrip({ scores, heat, strained = false, onOpenHeat }: KpiStripProps) {
+export function KpiStrip({ scores, environment, heat, strained = false, onOpenHeat }: KpiStripProps) {
   const items = [
     { key: "happiness", label: "Happiness", value: scores.happiness, suffix: "" },
     { key: "health", label: "Health", value: scores.health, suffix: "" },
     { key: "investment", label: "Investment", value: scores.investment, suffix: "" },
+    { key: "environment", label: "Environment", value: environment, suffix: "" },
   ] as const;
 
   return (

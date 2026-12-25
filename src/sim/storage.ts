@@ -12,19 +12,39 @@ import {
   WORLD_TYPE_IDS,
 } from "../data/catalog";
 import { DEFAULT_RESPONSE_IDS, SCENARIO_IDS, SCENARIOS } from "../data/scenarios";
+import { HEAT_PRESET_IDS, MANDATE_IDS, STRATEGIC_BET_IDS } from "../data/charter";
+import { DISPATCH_IDS } from "../data/dispatches";
+import { isDifficultyId } from "../data/difficulty";
+import { WILDCARD_IDS } from "../data/wildcards";
+import {
+  BLUEPRINT_IDS,
+  GOVERNANCE_IDS,
+  INVENTION_TARGET_IDS,
+} from "../data/inventions";
 import type {
   BorderPoint,
+  ChronicleEntry,
+  ChronicleKind,
   ComputeId,
+  ComputeShares,
   DeckMode,
   DeckModes,
   DomainId,
   DomainSelections,
+  GovernanceModel,
+  Invention,
+  InventionGains,
+  InventionTarget,
   BorderOpenness,
+  GameState,
   GlobalZoneId,
   HabitatChassis,
   FutureResource,
+  HeatPresetId,
   InfraToggles,
+  MandateId,
   NetworkId,
+  QuarterIndex,
   RadarKey,
   RadarScores,
   RegionPresetId,
@@ -43,9 +63,11 @@ import {
   cloneSimState,
   DEFAULT_DECK_MODES,
   DEFAULT_INFRA,
+  DEFAULT_COMPUTE_SHARES,
   DEFAULT_SIM_STATE,
   defaultScenarioProgress,
 } from "./defaults";
+import { cloneGameState, defaultGameState } from "./game";
 import { LIMITS, STORAGE_KEYS } from "./limits";
 import { defaultResourcePool, defaultResourcePools } from "./resources";
 import { sanitizeText } from "./text";
@@ -319,8 +341,8 @@ function parseCustomResponses(value: unknown): Record<string, ScenarioResponse[]
       if (typeof item.id !== "string" || item.id.length === 0 || item.id.length > 80) continue;
       if (DEFAULT_RESPONSE_IDS.includes(item.id)) continue;
       if (typeof item.label !== "string" || typeof item.summary !== "string") continue;
-      const label = sanitizeText(item.label, LIMITS.responseLabel).trim();
-      if (!label) continue;
+      const label =
+        sanitizeText(item.label, LIMITS.responseLabel).trim() || "Custom response";
       parsed.push({
         id: item.id,
         label,
@@ -469,7 +491,88 @@ export function parseSimState(value: unknown): SimState | null {
     scenarioProgress: parseScenarioProgress(value.scenarioProgress, customResponses),
     responseOverrides: parseResponseOverrides(value.responseOverrides, customResponses),
     resourcePools: parseResourcePools(value.resourcePools),
+    inventions: parseInventions(value.inventions),
+    computeShares: parseComputeShares(value.computeShares),
   };
+}
+
+function isGovernance(value: unknown): value is GovernanceModel {
+  return typeof value === "string" && GOVERNANCE_IDS.includes(value as GovernanceModel);
+}
+
+function isInventionTarget(value: unknown): value is InventionTarget {
+  return typeof value === "string" && INVENTION_TARGET_IDS.includes(value as InventionTarget);
+}
+
+function parseGains(value: unknown): InventionGains {
+  const fallback: InventionGains = {
+    powerEfficiency: 0,
+    computeEfficiency: 0,
+    capacity: { compute: 0, power: 0, capital: 0, talent: 0 },
+    environment: 0,
+    happiness: 0,
+    health: 0,
+    investment: 0,
+  };
+  if (!isRecord(value)) return fallback;
+  const capacity = isRecord(value.capacity) ? value.capacity : {};
+  return {
+    powerEfficiency: clampNumber(value.powerEfficiency, 0, 0, 0.4),
+    computeEfficiency: clampNumber(value.computeEfficiency, 0, 0, 0.3),
+    capacity: {
+      compute: clampNumber(capacity.compute, 0, 0, LIMITS.maxResourceCapacity),
+      power: clampNumber(capacity.power, 0, 0, LIMITS.maxResourceCapacity),
+      capital: clampNumber(capacity.capital, 0, 0, LIMITS.maxResourceCapacity),
+      talent: clampNumber(capacity.talent, 0, 0, LIMITS.maxResourceCapacity),
+    },
+    environment: clampNumber(value.environment, 0, -20, 30),
+    happiness: clampNumber(value.happiness, 0, -20, 20),
+    health: clampNumber(value.health, 0, -20, 20),
+    investment: clampNumber(value.investment, 0, -20, 20),
+  };
+}
+
+function parseInventions(value: unknown): Invention[] {
+  if (!Array.isArray(value)) return [];
+  const next: Invention[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    if (typeof item.id !== "string" || item.id.length === 0 || item.id.length > 80) continue;
+    if (typeof item.name !== "string" || !isGovernance(item.governance) || !isInventionTarget(item.target)) {
+      continue;
+    }
+    const name = sanitizeText(item.name, LIMITS.inventionName).trim();
+    if (!name) continue;
+    const blueprintId =
+      typeof item.blueprintId === "string" && BLUEPRINT_IDS.includes(item.blueprintId)
+        ? item.blueprintId
+        : null;
+    next.push({
+      id: item.id,
+      name,
+      description:
+        typeof item.description === "string"
+          ? sanitizeText(item.description, LIMITS.inventionDesc)
+          : "",
+      governance: item.governance,
+      target: item.target,
+      rdCost: parseCost(item.rdCost, { compute: 0, power: 0, capital: 0, talent: 0 }),
+      gains: parseGains(item.gains),
+      blueprintId,
+      custom: item.custom === true || blueprintId === null,
+    });
+    if (next.length >= LIMITS.maxInventions) break;
+  }
+  return next;
+}
+
+function parseComputeShares(value: unknown): ComputeShares {
+  const next = { ...DEFAULT_COMPUTE_SHARES };
+  if (!isRecord(value)) return next;
+  for (const domainId of DOMAIN_IDS) {
+    next[domainId] = parsePercent(value[domainId], next[domainId], 0, 100);
+  }
+  return next;
 }
 
 function parseRendition(value: unknown): RenditionSnapshot | null {
@@ -557,11 +660,151 @@ export function saveBaselineId(id: string | null): void {
   writeJson(STORAGE_KEYS.baselineId, id);
 }
 
+function isMandate(value: unknown): value is MandateId {
+  return typeof value === "string" && MANDATE_IDS.includes(value as MandateId);
+}
+
+function isHeatPreset(value: unknown): value is HeatPresetId {
+  return typeof value === "string" && HEAT_PRESET_IDS.includes(value as HeatPresetId);
+}
+
+function isQuarter(value: unknown): value is QuarterIndex {
+  return value === 1 || value === 2 || value === 3 || value === 4;
+}
+
+function isChronicleKind(value: unknown): value is ChronicleKind {
+  return (
+    value === "launch" ||
+    value === "quarter" ||
+    value === "scenario" ||
+    value === "dispatch" ||
+    value === "crisis" ||
+    value === "review" ||
+    value === "invention" ||
+    value === "wildcard"
+  );
+}
+
+function parseChronicle(value: unknown): ChronicleEntry[] {
+  if (!Array.isArray(value)) return [];
+  const next: ChronicleEntry[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    if (typeof item.id !== "string" || item.id.length === 0 || item.id.length > 80) continue;
+    if (typeof item.at !== "number" || !Number.isFinite(item.at)) continue;
+    if (typeof item.quarterLabel !== "string" || typeof item.title !== "string") continue;
+    if (typeof item.detail !== "string" || !isChronicleKind(item.kind)) continue;
+    next.push({
+      id: item.id,
+      at: item.at,
+      quarterLabel: sanitizeText(item.quarterLabel, 16),
+      kind: item.kind,
+      title: sanitizeText(item.title, 80),
+      detail: sanitizeText(item.detail, 220),
+    });
+    if (next.length >= LIMITS.maxChronicle) break;
+  }
+  return next;
+}
+
+export function parseGameState(value: unknown): GameState | null {
+  if (!isRecord(value)) return null;
+  if (value.launched !== true) return null;
+  if (typeof value.charterName !== "string") return null;
+  const charterName = sanitizeText(value.charterName, LIMITS.charterName).trim();
+  if (!charterName) return null;
+  if (!isMandate(value.mandate) || !isHeatPreset(value.heatPreset)) return null;
+  const difficulty = isDifficultyId(value.difficulty) ? value.difficulty : "medium";
+  if (typeof value.strategicBetId !== "string" || !STRATEGIC_BET_IDS.includes(value.strategicBetId)) {
+    return null;
+  }
+  if (typeof value.year !== "number" || !Number.isFinite(value.year)) return null;
+  if (!isQuarter(value.quarter)) return null;
+
+  const fallback = defaultGameState();
+  const radarDelta = parseScores(value.radarDelta) ?? { ...fallback.radarDelta };
+  const usedDispatchIds = Array.isArray(value.usedDispatchIds)
+    ? value.usedDispatchIds.filter(
+        (item): item is string => typeof item === "string" && DISPATCH_IDS.includes(item),
+      )
+    : [];
+  const pendingDispatchId =
+    typeof value.pendingDispatchId === "string" && DISPATCH_IDS.includes(value.pendingDispatchId)
+      ? value.pendingDispatchId
+      : null;
+  const usedWildcardIds = Array.isArray(value.usedWildcardIds)
+    ? value.usedWildcardIds.filter(
+        (item): item is string => typeof item === "string" && WILDCARD_IDS.includes(item),
+      )
+    : [];
+  const pendingWildcardId =
+    typeof value.pendingWildcardId === "string" && WILDCARD_IDS.includes(value.pendingWildcardId)
+      ? value.pendingWildcardId
+      : null;
+
+  return {
+    launched: true,
+    charterName,
+    mandate: value.mandate,
+    heatPreset: value.heatPreset,
+    difficulty,
+    strategicBetId: value.strategicBetId,
+    year: Math.max(2030, Math.min(2040, Math.round(value.year))),
+    quarter: value.quarter,
+    quartersElapsed: parsePercent(value.quartersElapsed, 0, 0, 80),
+    playing: false,
+    stability: parsePercent(value.stability, fallback.stability, 0, 100),
+    charterScore: parsePercent(value.charterScore, fallback.charterScore, 0, 100),
+    depletedStreak: parsePercent(value.depletedStreak, 0, 0, 40),
+    pendingDispatchId,
+    usedDispatchIds,
+    pendingWildcardId,
+    usedWildcardIds,
+    chronicle: parseChronicle(value.chronicle),
+    radarDelta: {
+      happiness: clampNumber(radarDelta.happiness, 0, -40, 40),
+      health: clampNumber(radarDelta.health, 0, -40, 40),
+      investment: clampNumber(radarDelta.investment, 0, -40, 40),
+    },
+    sandbox: value.sandbox === true,
+    reportOpen: value.reportOpen === true,
+    termReviewed: value.termReviewed === true,
+    clueRequested: value.clueRequested === true,
+    outageActive: value.outageActive === true,
+  };
+}
+
+export function loadGame(): GameState {
+  const parsed = parseGameState(readJson(STORAGE_KEYS.game));
+  return parsed ?? defaultGameState();
+}
+
+export function saveGame(state: GameState): void {
+  if (!state.launched) {
+    try {
+      window.localStorage.removeItem(STORAGE_KEYS.game);
+    } catch {
+      // Ignore storage failures.
+    }
+    return;
+  }
+  writeJson(STORAGE_KEYS.game, { ...cloneGameState(state), playing: false });
+}
+
+export function clearGame(): void {
+  try {
+    window.localStorage.removeItem(STORAGE_KEYS.game);
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
 export function clearAllLocalData(): void {
   try {
     window.localStorage.removeItem(STORAGE_KEYS.session);
     window.localStorage.removeItem(STORAGE_KEYS.renditions);
     window.localStorage.removeItem(STORAGE_KEYS.baselineId);
+    window.localStorage.removeItem(STORAGE_KEYS.game);
   } catch {
     // Ignore storage failures.
   }
