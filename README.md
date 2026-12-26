@@ -4,7 +4,7 @@ A standalone, mobile-first 2030 world strategy simulator. Complete a required Wo
 
 ## What you can do
 
-- On a fresh session, watch or skip the one-time cyborg Cloudette intro briefing, then complete the required three-step World Charter on a white pop-out card over the command-center war room. Scope, doctrine, starting heat, difficulty, resource lock, and one strategic bet are all required.
+- On a fresh session, play or skip the one-time Cyborg Cloudette TerraNova intro video on a white pop-out card over the command-center war room, then complete the required three-step World Charter. Scope, doctrine, starting heat, difficulty, resource lock, and one strategic bet are all required.
 - After launch, use the 2030 Q1 clock to Play, Pause, or advance Next Quarter. Reloads return to the live charter until New Game is chosen.
 - Choose exactly one emulation scope: Global, Country, or Habitat.
 - Tap the Active Emulation bar or its Customize button to open a world-specific pop-out: seal global regions, pick a country and border, or retask habitat decks. The same controls stay in sync on the Scope & Boundaries tab.
