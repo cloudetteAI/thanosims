@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CharterSetup } from "./components/CharterSetup";
+import { IntroBriefing } from "./components/IntroBriefing";
+import { WarRoomBackdrop } from "./components/WarRoomBackdrop";
 import { LogicPanel } from "./components/LogicPanel";
 import { WildcardModal } from "./components/WildcardModal";
 import { CharterReport } from "./components/CharterReport";
@@ -18,6 +20,7 @@ import { ResourceMeter } from "./components/ResourceMeter";
 import { ResponseDrawer, type ResponseEditorTarget } from "./components/ResponseDrawer";
 import type { ScenarioStatusFilter } from "./components/ScenarioBoard";
 import { ScopeSelector } from "./components/ScopeSelector";
+import { TerraNovaLogo } from "./components/TerraNovaLogo";
 import { TimeHud } from "./components/TimeHud";
 import { WorldCanvas, type BorderTool } from "./components/WorldCanvas";
 import {
@@ -118,7 +121,11 @@ export default function App() {
   const [heatOpen, setHeatOpen] = useState(false);
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [responseEditor, setResponseEditor] = useState<ResponseEditorTarget | null>(null);
-  const [status, setStatus] = useState("Complete the World Charter to launch the 2030 simulation.");
+  const [status, setStatus] = useState("Complete the World Charter to launch TerraNova.");
+  const [compactBrand, setCompactBrand] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(max-width: 759px)").matches,
+  );
+  const [briefingOpen, setBriefingOpen] = useState(() => !loadGame().launched);
   const gameRef = useRef(game);
   const simRef = useRef(sim);
 
@@ -499,6 +506,7 @@ export default function App() {
     setDomainFilter("all");
     setStatusFilter("all");
     closeDrawers();
+    setBriefingOpen(true);
     setStatus(message);
   };
 
@@ -538,6 +546,7 @@ export default function App() {
     setSim(launched.sim);
     setGame(launched.game);
     setActiveTab("domains");
+    setBriefingOpen(false);
     setStatus(`Launched “${charterName}” at 2030 Q1.`);
   };
 
@@ -781,8 +790,17 @@ export default function App() {
     setDomainFilter("all");
     setStatusFilter("all");
     closeDrawers();
+    setBriefingOpen(true);
     setStatus("Reset complete. Local renditions and session data were cleared.");
   };
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 759px)");
+    const syncBrand = () => setCompactBrand(media.matches);
+    syncBrand();
+    media.addEventListener("change", syncBrand);
+    return () => media.removeEventListener("change", syncBrand);
+  }, []);
 
   useEffect(() => {
     if (!liveGame.launched || !liveGame.playing || turnBlocked) return;
@@ -793,12 +811,17 @@ export default function App() {
   }, [liveGame.launched, liveGame.playing, turnBlocked]);
 
   return (
-    <div className="app-shell">
+    <div className={inSetup ? "app-shell setup-mode" : "app-shell"}>
+      {inSetup ? <WarRoomBackdrop /> : null}
       <header className="topbar">
         <div className="topbar-main">
-          <div>
-            <p className="eyebrow">SYS // CLEAN SLATE BRIDGE</p>
-            <h1>Clean Slate World Simulator</h1>
+          <div className="brand-lockup">
+            <TerraNovaLogo theme="dark" compact={compactBrand} />
+            <div className="brand-copy">
+              <p className="eyebrow">SYS // TERRANOVA BRIDGE</p>
+              <h1 className={compactBrand ? undefined : "brand-title-lockup"}>TerraNova</h1>
+              <p className="brand-subtitle">2030 WORLD STRATEGY SIMULATOR</p>
+            </div>
           </div>
           <div className="topbar-actions">
             {liveGame.launched ? (
@@ -834,7 +857,16 @@ export default function App() {
 
       <main className="page">
         {inSetup ? (
-          <CharterSetup draft={setup} onChange={setSetup} onLaunch={handleLaunch} />
+          briefingOpen ? (
+            <IntroBriefing onComplete={() => setBriefingOpen(false)} />
+          ) : (
+            <CharterSetup
+              draft={setup}
+              onChange={setSetup}
+              onLaunch={handleLaunch}
+              onWatchBriefing={() => setBriefingOpen(true)}
+            />
+          )
         ) : (
           <>
         <DepletionBanner
@@ -1080,10 +1112,10 @@ export default function App() {
           </>
         )}
 
-        <section className="panel privacy-panel">
+        <section className={inSetup ? "panel privacy-panel setup-privacy" : "panel privacy-panel"}>
           <h2>Security and privacy</h2>
           <p>
-            This beta runs entirely in your browser with synthetic scenario data. There are
+            TerraNova runs entirely in your browser with synthetic scenario data. There are
             no external APIs, no tracking, and no personal data collected. Named renditions
             and the current mix are stored only in this browser&apos;s localStorage.
           </p>

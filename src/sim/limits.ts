@@ -31,6 +31,13 @@ export const LIMITS = {
 } as const;
 
 export const STORAGE_KEYS = {
+  session: "terranova-session-v1",
+  renditions: "terranova-renditions-v1",
+  baselineId: "terranova-baseline-v1",
+  game: "terranova-game-v1",
+} as const;
+
+export const LEGACY_STORAGE_KEYS = {
   session: "clean-slate-session-v1",
   renditions: "clean-slate-renditions-v1",
   baselineId: "clean-slate-baseline-v1",

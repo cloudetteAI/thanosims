@@ -18,11 +18,13 @@ import type {
   RegionPresetId,
   WorldTypeId,
 } from "../types";
+import { TerraNovaLogo } from "./TerraNovaLogo";
 
 type CharterSetupProps = {
   draft: SetupDraft;
   onChange: (draft: SetupDraft) => void;
   onLaunch: () => void;
+  onWatchBriefing: () => void;
 };
 
 function regionNameForPreset(preset: RegionPresetId): string {
@@ -30,7 +32,7 @@ function regionNameForPreset(preset: RegionPresetId): string {
   return REGION_PRESETS.find((item) => item.id === preset)?.label ?? "";
 }
 
-export function CharterSetup({ draft, onChange, onLaunch }: CharterSetupProps) {
+export function CharterSetup({ draft, onChange, onLaunch, onWatchBriefing }: CharterSetupProps) {
   const hints = setupStepHints(draft);
   const ready = hints.length === 0;
   const patch = (next: Partial<SetupDraft>) => onChange({ ...draft, ...next });
@@ -71,14 +73,21 @@ export function CharterSetup({ draft, onChange, onLaunch }: CharterSetupProps) {
   };
 
   return (
-    <section className="charter-setup panel" aria-labelledby="charter-setup-title">
-      <div className="panel-head">
-        <p className="section-kicker">WORLD CHARTER // REQUIRED SETUP</p>
+    <section className="charter-setup charter-popout panel" aria-labelledby="charter-setup-title">
+      <div className="panel-head popout-head">
+        <div className="popout-brand">
+          <TerraNovaLogo theme="light" />
+        </div>
+        <p className="one-time-badge">ONE-TIME CHARTER SETUP</p>
+        <p className="section-kicker">TERRANOVA // WORLD CHARTER</p>
         <h2 id="charter-setup-title">Complete the World Charter to launch</h2>
         <p>
-          Fresh sessions stay on this gate until every required choice is filled. The live
-          2030 simulation starts only after the charter is launched.
+          This white launch card is a one-time gate. Fill every required choice, then the
+          live TerraNova simulation opens on the dark holographic command deck.
         </p>
+        <button type="button" className="btn ghost briefing-replay" onClick={onWatchBriefing}>
+          Replay intro briefing
+        </button>
       </div>
 
       <ol className="setup-steps" aria-label="Charter setup steps">

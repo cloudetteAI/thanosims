@@ -68,7 +68,7 @@ import {
   defaultScenarioProgress,
 } from "./defaults";
 import { cloneGameState, defaultGameState } from "./game";
-import { LIMITS, STORAGE_KEYS } from "./limits";
+import { LEGACY_STORAGE_KEYS, LIMITS, STORAGE_KEYS } from "./limits";
 import { defaultResourcePool, defaultResourcePools } from "./resources";
 import { sanitizeText } from "./text";
 
@@ -610,6 +610,24 @@ function readJson(key: string): unknown {
   }
 }
 
+function readStored(key: string, legacyKey: string): unknown {
+  const current = readJson(key);
+  if (current !== null) return current;
+  const legacy = readJson(legacyKey);
+  if (legacy === null) return null;
+  writeJson(key, legacy);
+  return legacy;
+}
+
+function removeStored(key: string, legacyKey: string): void {
+  try {
+    window.localStorage.removeItem(key);
+    window.localStorage.removeItem(legacyKey);
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
 function writeJson(key: string, value: unknown): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
@@ -619,7 +637,7 @@ function writeJson(key: string, value: unknown): void {
 }
 
 export function loadSession(): SimState {
-  const parsed = parseSimState(readJson(STORAGE_KEYS.session));
+  const parsed = parseSimState(readStored(STORAGE_KEYS.session, LEGACY_STORAGE_KEYS.session));
   return parsed ?? cloneSimState(DEFAULT_SIM_STATE);
 }
 
@@ -628,7 +646,7 @@ export function saveSession(state: SimState): void {
 }
 
 export function loadRenditions(): RenditionSnapshot[] {
-  const raw = readJson(STORAGE_KEYS.renditions);
+  const raw = readStored(STORAGE_KEYS.renditions, LEGACY_STORAGE_KEYS.renditions);
   if (!Array.isArray(raw)) return [];
   const parsed: RenditionSnapshot[] = [];
   for (const item of raw) {
@@ -644,17 +662,13 @@ export function saveRenditions(renditions: RenditionSnapshot[]): void {
 }
 
 export function loadBaselineId(): string | null {
-  const raw = readJson(STORAGE_KEYS.baselineId);
+  const raw = readStored(STORAGE_KEYS.baselineId, LEGACY_STORAGE_KEYS.baselineId);
   return typeof raw === "string" && raw.length > 0 && raw.length <= 64 ? raw : null;
 }
 
 export function saveBaselineId(id: string | null): void {
   if (!id) {
-    try {
-      window.localStorage.removeItem(STORAGE_KEYS.baselineId);
-    } catch {
-      // Ignore storage failures.
-    }
+    removeStored(STORAGE_KEYS.baselineId, LEGACY_STORAGE_KEYS.baselineId);
     return;
   }
   writeJson(STORAGE_KEYS.baselineId, id);
@@ -775,39 +789,27 @@ export function parseGameState(value: unknown): GameState | null {
 }
 
 export function loadGame(): GameState {
-  const parsed = parseGameState(readJson(STORAGE_KEYS.game));
+  const parsed = parseGameState(readStored(STORAGE_KEYS.game, LEGACY_STORAGE_KEYS.game));
   return parsed ?? defaultGameState();
 }
 
 export function saveGame(state: GameState): void {
   if (!state.launched) {
-    try {
-      window.localStorage.removeItem(STORAGE_KEYS.game);
-    } catch {
-      // Ignore storage failures.
-    }
+    removeStored(STORAGE_KEYS.game, LEGACY_STORAGE_KEYS.game);
     return;
   }
   writeJson(STORAGE_KEYS.game, { ...cloneGameState(state), playing: false });
 }
 
 export function clearGame(): void {
-  try {
-    window.localStorage.removeItem(STORAGE_KEYS.game);
-  } catch {
-    // Ignore storage failures.
-  }
+  removeStored(STORAGE_KEYS.game, LEGACY_STORAGE_KEYS.game);
 }
 
 export function clearAllLocalData(): void {
-  try {
-    window.localStorage.removeItem(STORAGE_KEYS.session);
-    window.localStorage.removeItem(STORAGE_KEYS.renditions);
-    window.localStorage.removeItem(STORAGE_KEYS.baselineId);
-    window.localStorage.removeItem(STORAGE_KEYS.game);
-  } catch {
-    // Ignore storage failures.
-  }
+  removeStored(STORAGE_KEYS.session, LEGACY_STORAGE_KEYS.session);
+  removeStored(STORAGE_KEYS.renditions, LEGACY_STORAGE_KEYS.renditions);
+  removeStored(STORAGE_KEYS.baselineId, LEGACY_STORAGE_KEYS.baselineId);
+  removeStored(STORAGE_KEYS.game, LEGACY_STORAGE_KEYS.game);
 }
 
 export function createRenditionId(): string {
